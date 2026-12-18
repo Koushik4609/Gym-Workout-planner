@@ -113,7 +113,7 @@ export const exercises = [
     muscle: 'Chest',
     muscleGroup: 'Chest',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Dumbbells Only'],
     difficulty: 'Intermediate',
     exerciseType: 'Compound',
     instructions: [
@@ -147,7 +147,7 @@ export const exercises = [
     muscle: 'Chest',
     muscleGroup: 'Chest',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Dumbbells Only'],
     difficulty: 'Intermediate',
     exerciseType: 'Compound',
     instructions: [
@@ -181,7 +181,7 @@ export const exercises = [
     muscle: 'Chest',
     muscleGroup: 'Chest',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Dumbbells Only'],
     difficulty: 'Intermediate',
     exerciseType: 'Isolation',
     instructions: [
@@ -249,7 +249,7 @@ export const exercises = [
     muscle: 'Chest',
     muscleGroup: 'Chest',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Home Workout','Dumbbells Only','Resistance Bands'],
     difficulty: 'Beginner',
     exerciseType: 'Compound',
     instructions: [
@@ -283,7 +283,7 @@ export const exercises = [
     muscle: 'Chest',
     muscleGroup: 'Chest',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Home Workout','Dumbbells Only','Resistance Bands'],
     difficulty: 'Beginner',
     exerciseType: 'Compound',
     instructions: [
@@ -487,7 +487,7 @@ export const exercises = [
     muscle: 'Back',
     muscleGroup: 'Back',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Dumbbells Only'],
     difficulty: 'Intermediate',
     exerciseType: 'Compound',
     instructions: [
@@ -589,7 +589,7 @@ export const exercises = [
     muscle: 'Back',
     muscleGroup: 'Lats',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Home Workout','Dumbbells Only','Resistance Bands'],
     difficulty: 'Beginner',
     exerciseType: 'Compound',
     instructions: [
@@ -623,7 +623,7 @@ export const exercises = [
     muscle: 'Back',
     muscleGroup: 'Lats',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Home Workout','Dumbbells Only','Resistance Bands'],
     difficulty: 'Beginner',
     exerciseType: 'Compound',
     instructions: [
@@ -827,7 +827,7 @@ export const exercises = [
     muscle: 'Shoulders',
     muscleGroup: 'Shoulders',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Dumbbells Only'],
     difficulty: 'Intermediate',
     exerciseType: 'Compound',
     instructions: [
@@ -1167,7 +1167,7 @@ export const exercises = [
     muscle: 'Arms',
     muscleGroup: 'Biceps',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Dumbbells Only'],
     difficulty: 'Intermediate',
     exerciseType: 'Isolation',
     instructions: [
@@ -1337,7 +1337,7 @@ export const exercises = [
     muscle: 'Arms',
     muscleGroup: 'Biceps',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Dumbbells Only'],
     difficulty: 'Intermediate',
     exerciseType: 'Isolation',
     instructions: [
@@ -1541,7 +1541,7 @@ export const exercises = [
     muscle: 'Arms',
     muscleGroup: 'Triceps',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Home Workout','Dumbbells Only','Resistance Bands'],
     difficulty: 'Beginner',
     exerciseType: 'Compound',
     instructions: [
@@ -1677,7 +1677,7 @@ export const exercises = [
     muscle: 'Arms',
     muscleGroup: 'Forearms',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Home Workout','Dumbbells Only','Resistance Bands'],
     difficulty: 'Beginner',
     exerciseType: 'Compound',
     instructions: [
@@ -2493,7 +2493,7 @@ export const exercises = [
     muscle: 'Core',
     muscleGroup: 'Core',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Home Workout','Dumbbells Only','Resistance Bands'],
     difficulty: 'Beginner',
     exerciseType: 'Compound',
     instructions: [
@@ -2527,7 +2527,7 @@ export const exercises = [
     muscle: 'Core',
     muscleGroup: 'Core',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Home Workout','Dumbbells Only','Resistance Bands'],
     difficulty: 'Intermediate',
     exerciseType: 'Compound',
     instructions: [
@@ -2629,7 +2629,7 @@ export const exercises = [
     muscle: 'Core',
     muscleGroup: 'Core',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Home Workout','Dumbbells Only','Resistance Bands'],
     difficulty: 'Beginner',
     exerciseType: 'Compound',
     instructions: [
@@ -2697,7 +2697,7 @@ export const exercises = [
     muscle: 'Core',
     muscleGroup: 'Core',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Home Workout','Dumbbells Only','Resistance Bands'],
     difficulty: 'Beginner',
     exerciseType: 'Compound',
     instructions: [
@@ -2731,7 +2731,7 @@ export const exercises = [
     muscle: 'Core',
     muscleGroup: 'Core',
     secondaryMuscles: ['Core'],
-    equipment: ['Full Gym'],
+    equipment: ['Full Gym','Home Workout','Dumbbells Only','Resistance Bands'],
     difficulty: 'Beginner',
     exerciseType: 'Compound',
     instructions: [

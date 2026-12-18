@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Play, ExternalLink, X, Search as SearchIcon } from 'lucide-react';
 
@@ -68,23 +68,32 @@ const VIDEO_MAP = {
   "nordic-curl": "_e9vFU9-tkc"
 };
 
-export default function ExerciseVisualizer({ exerciseId, exerciseName = '' }) {
+export default function ExerciseVisualizer({ exerciseId = '', exerciseName = '' }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const searchName = exerciseName || exerciseId.replace(/-/g, ' ');
+  const safeId = exerciseId || '';
+  const searchName = exerciseName || safeId.replace(/-/g, ' ') || 'Exercise';
   const searchQuery = encodeURIComponent(`${searchName} exercise form tutorial`);
-  
-  // Check if we have a guaranteed working video ID
-  const videoId = VIDEO_MAP[exerciseId];
+  const videoId = VIDEO_MAP[safeId];
+
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setIsModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isModalOpen]);
 
   return (
     <>
-      <div 
-        className="visualizer-container animate-fadeIn" 
+      <button
+        type="button"
+        className="visualizer-container animate-fadeIn"
         onClick={() => setIsModalOpen(true)}
+        aria-label={`Watch form guide for ${searchName}`}
       >
         <div className="visualizer-thumbnail">
-          {/* Premium gym backdrop */}
           <div className="thumbnail-bg"></div>
           <div className="thumbnail-overlay">
             <div className="play-button">
@@ -93,13 +102,17 @@ export default function ExerciseVisualizer({ exerciseId, exerciseName = '' }) {
             <div className="thumbnail-title">
               Watch Form Guide: {searchName}
             </div>
-            <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 4 }}>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.72)', marginTop: 4 }}>
               {videoId ? 'Tap to Play Video' : 'Tap to Search Video'}
             </div>
           </div>
         </div>
         <style>{`
           .visualizer-container {
+            display: block;
+            padding: 0;
+            background: transparent;
+            text-align: inherit;
             width: 100%;
             max-width: 400px;
             margin: 0 auto;
@@ -234,17 +247,17 @@ export default function ExerciseVisualizer({ exerciseId, exerciseName = '' }) {
             border-top: 1px solid var(--border-primary);
           }
         `}</style>
-      </div>
+      </button>
 
       {/* Video Modal Overlay - Rendered in a Portal to break out of all stacking contexts */}
       {isModalOpen && createPortal(
-        <div className="video-modal-overlay" onClick={() => setIsModalOpen(false)}>
+        <div className="video-modal-overlay" role="dialog" aria-modal="true" aria-label={searchName} onClick={() => setIsModalOpen(false)}>
           <div className="video-modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="video-modal-header">
               <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontFamily: 'var(--font-display)' }}>
                 {searchName}
               </h3>
-              <button className="video-modal-close" onClick={() => setIsModalOpen(false)}>
+              <button type="button" className="video-modal-close" aria-label="Close video modal" onClick={() => setIsModalOpen(false)}>
                 <X size={24} />
               </button>
             </div>
@@ -253,7 +266,7 @@ export default function ExerciseVisualizer({ exerciseId, exerciseName = '' }) {
               // GUARANTEED WORKING IFRAME
               <div className="video-wrapper">
                 <iframe 
-                  src={`https://www.youtube.com/embed/${videoId}?autoplay=1`}
+                  src={`https://www.youtube.com/embed/${videoId}?autoplay=1&playsinline=1&rel=0`}
                   title={`${searchName} form demonstration`}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
                   allowFullScreen
@@ -261,9 +274,9 @@ export default function ExerciseVisualizer({ exerciseId, exerciseName = '' }) {
               </div>
             ) : (
               // NO VIDEO MAPPED: BEAUTIFUL FALLBACK
-              <div style={{ padding: 'var(--space-8) var(--space-4)', textAlign: 'center', background: '#111', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '300px' }}>
-                <SearchIcon size={48} color="white" style={{ marginBottom: 'var(--space-4)', opacity: 0.5 }} />
-                <h3 style={{ color: 'white', marginBottom: 'var(--space-2)' }}>No Built-in Video</h3>
+              <div style={{ padding: 'var(--space-8) var(--space-4)', textAlign: 'center', background: 'var(--bg-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '300px' }}>
+                <SearchIcon size={48} color="var(--text-tertiary)" style={{ marginBottom: 'var(--space-4)' }} />
+                <h3 style={{ color: 'var(--text-primary)', marginBottom: 'var(--space-2)' }}>No Built-in Video</h3>
                 <p style={{ color: 'var(--text-secondary)', marginBottom: 'var(--space-6)', maxWidth: 300, fontSize: 'var(--text-sm)' }}>
                   We don't have an embedded video for <strong>{searchName}</strong> yet. 
                 </p>

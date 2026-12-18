@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { Dumbbell, Mail, Lock, Eye, EyeOff } from 'lucide-react';
+import AuthShell, { GoogleIcon } from '../components/Auth/AuthShell';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -9,19 +10,20 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login, googleLogin } = useAuth();
-  const navigate = useNavigate();
+  const { login, loginWithGoogle } = useAuth();
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
     setLoading(true);
-
     try {
       await login(email, password);
-      navigate('/dashboard');
     } catch (err) {
-      setError(err.message?.includes('invalid') ? 'Invalid email or password.' : 'Failed to sign in. Check your credentials.');
+      setError(
+        err.message?.includes('invalid')
+          ? 'Invalid email or password.'
+          : 'Failed to sign in. Check your credentials.'
+      );
     }
     setLoading(false);
   }
@@ -30,96 +32,117 @@ export default function Login() {
     setError('');
     setLoading(true);
     try {
-      await googleLogin();
-      navigate('/dashboard');
+      await loginWithGoogle();
     } catch (err) {
-      setError('Failed to sign in with Google.');
+      const code = err?.code || '';
+      setError(
+        code === 'auth/popup-blocked'
+          ? 'Popup was blocked by your browser. Please allow popups and try again.'
+          : code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request'
+            ? 'Sign-in was cancelled. Please try again.'
+            : code === 'auth/unauthorized-domain'
+              ? 'This domain is not authorized in Firebase.'
+              : 'Google sign-in failed. Please try again.'
+      );
     }
     setLoading(false);
   }
 
   return (
-    <div className="auth-page">
-      <div className="auth-bg">
-        <div className="auth-bg-orb" />
-        <div className="auth-bg-orb" />
-        <div className="auth-bg-orb" />
+    <AuthShell
+      stageHeadline="Show up."
+      stageHeadlineMuted="Put in the work."
+      stageSubtext="Structured training splits, progressive overload, and recovery tracking in one focused log."
+      title="Sign in"
+      subtitle="Welcome back. Enter your details to get to your training plan."
+    >
+      {error && (
+        <div className="fit-auth-error" role="alert">
+          <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form className="fit-auth-form" onSubmit={handleSubmit}>
+        <div className="fit-field">
+          <label htmlFor="login-email">Email</label>
+          <div className="fit-input-box">
+            <Mail size={16} className="fit-input-icon" />
+            <input
+              id="login-email"
+              type="email"
+              className="fit-input"
+              placeholder="you@example.com"
+              autoComplete="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              required
+            />
+          </div>
+        </div>
+
+        <div className="fit-field">
+          <div className="fit-field-label-row">
+            <label htmlFor="login-password">Password</label>
+            <Link to="/forgot-password" className="fit-field-link">
+              Forgot password?
+            </Link>
+          </div>
+          <div className="fit-input-box">
+            <Lock size={16} className="fit-input-icon" />
+            <input
+              id="login-password"
+              type={showPassword ? 'text' : 'password'}
+              className="fit-input"
+              placeholder="Enter your password"
+              autoComplete="current-password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              required
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(v => !v)}
+              className="fit-eye-btn"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" className="fit-btn-primary" disabled={loading}>
+          {loading ? (
+            <span
+              className="spinner"
+              style={{ width: 18, height: 18, borderWidth: 2, borderColor: '#090a0d transparent' }}
+            />
+          ) : (
+            <>
+              Sign in <ArrowRight size={16} />
+            </>
+          )}
+        </button>
+
+        <div className="fit-divider">
+          <span>or</span>
+        </div>
+
+        <button
+          type="button"
+          className="fit-btn-google"
+          disabled={loading}
+          onClick={handleGoogleLogin}
+        >
+          <GoogleIcon />
+          Continue with Google
+        </button>
+      </form>
+
+      <div className="fit-auth-footer">
+        Don&apos;t have an account?
+        <Link to="/signup">Create one</Link>
       </div>
-      <div className="auth-card glass animate-scaleIn">
-        <div className="auth-header">
-          <div className="auth-logo">
-            <div className="sidebar-logo-icon" style={{ width: 48, height: 48, fontSize: 24 }}>
-              <Dumbbell size={26} />
-            </div>
-          </div>
-          <h1 className="auth-title">Welcome Back</h1>
-          <p className="auth-subtitle">Sign in to FitForge AI and continue your fitness journey</p>
-        </div>
-
-        {error && <div className="auth-error">{error}</div>}
-
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <div className="input-group">
-            <label>Email Address</label>
-            <div style={{ position: 'relative' }}>
-              <Mail size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
-              <input
-                type="email"
-                className="input"
-                placeholder="you@example.com"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                required
-                style={{ paddingLeft: 42 }}
-              />
-            </div>
-          </div>
-
-          <div className="input-group">
-            <label>Password</label>
-            <div style={{ position: 'relative' }}>
-              <Lock size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                className="input"
-                placeholder="Enter your password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                required
-                style={{ paddingLeft: 42, paddingRight: 42 }}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer' }}
-              >
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            </div>
-          </div>
-
-          <div style={{ textAlign: 'right' }}>
-            <Link to="/forgot-password" style={{ fontSize: 'var(--text-sm)' }}>Forgot password?</Link>
-          </div>
-
-          <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
-            {loading ? <span className="spinner" style={{ width: 20, height: 20, borderWidth: 2 }} /> : 'Sign In'}
-          </button>
-        </form>
-
-        <div style={{ textAlign: 'center', margin: 'var(--space-4) 0', color: 'var(--text-tertiary)', fontSize: 'var(--text-sm)' }}>or</div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          <button type="button" onClick={handleGoogleLogin} className="btn btn-secondary btn-lg w-full" disabled={loading} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-            <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" style={{ width: 18, height: 18 }} />
-            Sign in with Google
-          </button>
-        </div>
-
-        <div className="auth-footer">
-          Don't have an account? <Link to="/signup">Create one</Link>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 }

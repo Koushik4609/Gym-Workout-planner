@@ -1,4 +1,4 @@
-// FitForge AI — Gamification & XP System Engine
+// FitLife AI — Gamification & XP System Engine
 
 export const BADGES = [
   { id: 'first_workout', name: 'First Forge', emoji: '🔥', description: 'Complete your first active workout.', xpAward: 100 },
@@ -75,16 +75,16 @@ export function getGamificationState() {
     totalWorkouts: 47,
   };
   
-  const saved = localStorage.getItem('fitforge-gamification');
+  const saved = localStorage.getItem('fitlife-gamification');
   if (saved) {
     try {
       return JSON.parse(saved);
-    } catch (e) {
+    } catch {
       return defaultState;
     }
   }
   
-  localStorage.setItem('fitforge-gamification', JSON.stringify(defaultState));
+  localStorage.setItem('fitlife-gamification', JSON.stringify(defaultState));
   return defaultState;
 }
 
@@ -92,7 +92,7 @@ export function getGamificationState() {
  * Saves the gamification state to local storage.
  */
 export function saveGamificationState(state) {
-  localStorage.setItem('fitforge-gamification', JSON.stringify(state));
+  localStorage.setItem('fitlife-gamification', JSON.stringify(state));
 }
 
 /**

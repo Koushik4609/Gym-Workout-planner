@@ -1,0 +1,13 @@
+{
+  "appId": "com.koushik.gymplanner",
+  "appName": "Gym Workout Planner",
+  "webDir": "dist",
+  "server": {
+    "allowNavigation": ["*.youtube.com", "youtube.com"]
+  },
+  "plugins": {
+    "GoogleAuth": {
+      "scopes": ["profile", "email"]
+    }
+  }
+}

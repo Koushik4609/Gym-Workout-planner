@@ -1,9 +1,11 @@
+import { useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
 import { useData } from '../../contexts/DataContext';
 import {
   LayoutDashboard, Dumbbell, Calendar, BookOpen, TrendingUp,
-  UtensilsCrossed, Bot, User, LogOut, Zap, X, Sparkles, Activity, Trophy, Settings
+  UtensilsCrossed, Bot, User, LogOut, Zap, X, Activity, Trophy, Settings
 } from 'lucide-react';
 
 const navItems = [
@@ -37,25 +39,56 @@ export default function Sidebar({ isOpen, onClose }) {
     }
   }
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    const onResize = () => {
+      if (window.innerWidth > 768) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [isOpen, onClose]);
+
   const initials = currentUser?.displayName
-    ? currentUser.displayName.split(' ').map(n => n[0]).join('').toUpperCase()
+    ? currentUser.displayName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(n => n[0]).join('').toUpperCase() || 'U'
     : 'U';
 
   return (
     <>
-      {isOpen && <div className="sidebar-overlay" onClick={onClose} />}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            className="sidebar-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={onClose}
+          />
+        )}
+      </AnimatePresence>
       <aside className={`sidebar ${isOpen ? 'open' : ''}`}>
         <div className="sidebar-header">
           <div className="sidebar-logo">
-            <div className="sidebar-logo-icon">
-              <Dumbbell size={22} />
-            </div>
+            <motion.div
+              className="sidebar-logo-icon"
+              whileHover={{ rotate: 180, scale: 1.08 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 20 }}
+            >
+              <Activity size={22} />
+            </motion.div>
             <div>
-              <div className="sidebar-logo-text">FitForge</div>
+              <div className="sidebar-logo-text">FitLife</div>
               <div className="sidebar-logo-sub">AI Workout Planner</div>
             </div>
           </div>
-          <button className="sidebar-close-btn" onClick={onClose}>
+          <button type="button" className="sidebar-close-btn" onClick={onClose} aria-label="Close navigation menu">
             <X size={20} />
           </button>
         </div>
@@ -69,8 +102,19 @@ export default function Sidebar({ isOpen, onClose }) {
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
               onClick={onClose}
             >
-              <item.icon size={20} className="nav-item-icon" />
-              {item.label}
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <motion.span
+                      layoutId="sidebar-active-pill"
+                      className="nav-item-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    />
+                  )}
+                  <item.icon size={20} className="nav-item-icon" />
+                  <span className="nav-item-label">{item.label}</span>
+                </>
+              )}
             </NavLink>
           ))}
 
@@ -82,8 +126,19 @@ export default function Sidebar({ isOpen, onClose }) {
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
               onClick={onClose}
             >
-              <item.icon size={20} className="nav-item-icon" />
-              {item.label}
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <motion.span
+                      layoutId="sidebar-active-pill"
+                      className="nav-item-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    />
+                  )}
+                  <item.icon size={20} className="nav-item-icon" />
+                  <span className="nav-item-label">{item.label}</span>
+                </>
+              )}
             </NavLink>
           ))}
 
@@ -95,8 +150,19 @@ export default function Sidebar({ isOpen, onClose }) {
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
               onClick={onClose}
             >
-              <item.icon size={20} className="nav-item-icon" />
-              {item.label}
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <motion.span
+                      layoutId="sidebar-active-pill"
+                      className="nav-item-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    />
+                  )}
+                  <item.icon size={20} className="nav-item-icon" />
+                  <span className="nav-item-label">{item.label}</span>
+                </>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -123,19 +189,24 @@ export default function Sidebar({ isOpen, onClose }) {
           position: fixed;
           inset: 0;
           background: rgba(0,0,0,0.5);
-          z-index: 199;
+          z-index: var(--z-modal-backdrop);
         }
         .sidebar-close-btn {
           display: none;
-          border: none;
+          border: 1px solid var(--border-primary);
           background: var(--bg-tertiary);
           color: var(--text-secondary);
-          width: 32px;
-          height: 32px;
+          width: 44px;
+          height: 44px;
           border-radius: var(--radius-md);
           align-items: center;
           justify-content: center;
           cursor: pointer;
+          transition: background var(--transition-fast), color var(--transition-fast);
+        }
+        .sidebar-close-btn:hover {
+          background: var(--bg-card-hover);
+          color: var(--text-primary);
         }
         @media (max-width: 768px) {
           .sidebar-overlay { display: block; }

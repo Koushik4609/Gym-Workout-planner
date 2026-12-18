@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Mail } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { Dumbbell, Mail, ArrowLeft, CheckCircle } from 'lucide-react';
+import AuthShell from '../components/Auth/AuthShell';
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');
@@ -17,74 +18,87 @@ export default function ForgotPassword() {
     try {
       await resetPassword(email);
       setSuccess(true);
-    } catch (err) {
+    } catch {
       setError('Failed to send reset email. Please check your email address.');
     }
     setLoading(false);
   }
 
   return (
-    <div className="auth-page">
-      <div className="auth-bg">
-        <div className="auth-bg-orb" />
-        <div className="auth-bg-orb" />
-        <div className="auth-bg-orb" />
-      </div>
-      <div className="auth-card glass animate-scaleIn">
-        <div className="auth-header">
-          <div className="auth-logo">
-            <div className="sidebar-logo-icon" style={{ width: 48, height: 48, fontSize: 24 }}>
-              <Dumbbell size={26} />
-            </div>
-          </div>
-          <h1 className="auth-title">Reset Password</h1>
-          <p className="auth-subtitle">
-            {success
-              ? 'Check your inbox for the reset link'
-              : "Enter your email and we'll send you a reset link"}
+    <AuthShell
+      stageHeadline="Reset access."
+      stageHeadlineMuted="Back to training."
+      stageSubtext="We will send a secure link to your inbox so you can pick up right where you left off."
+      title="Reset password"
+      subtitle={
+        success
+          ? 'Check your inbox for your password reset link.'
+          : "Enter your email and we'll send you a reset link."
+      }
+    >
+      {error && (
+        <div className="fit-auth-error" role="alert">
+          <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {success ? (
+        <div
+          style={{
+            padding: '22px',
+            borderRadius: '12px',
+            background: 'rgba(255, 255, 255, 0.04)',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
+            textAlign: 'center'
+          }}
+        >
+          <CheckCircle2 size={38} color="#30D158" style={{ margin: '0 auto 12px' }} />
+          <p style={{ color: '#e4e4e7', fontSize: 14, lineHeight: 1.55, marginBottom: 20 }}>
+            Password reset email sent to <strong>{email}</strong>. Follow the link in your inbox to set a new password.
           </p>
+          <Link to="/login" className="fit-btn-primary" style={{ textDecoration: 'none' }}>
+            <ArrowLeft size={16} /> Back to sign in
+          </Link>
         </div>
-
-        {error && <div className="auth-error">{error}</div>}
-
-        {success ? (
-          <div style={{ textAlign: 'center' }}>
-            <CheckCircle size={48} style={{ color: 'var(--brand-success)', marginBottom: 'var(--space-4)' }} />
-            <p style={{ color: 'var(--text-secondary)', marginBottom: 'var(--space-6)' }}>
-              Password reset email sent to <strong>{email}</strong>. Check your inbox and follow the instructions.
-            </p>
-            <Link to="/login" className="btn btn-primary btn-lg w-full">
-              <ArrowLeft size={18} /> Back to Login
-            </Link>
-          </div>
-        ) : (
-          <form className="auth-form" onSubmit={handleSubmit}>
-            <div className="input-group">
-              <label>Email Address</label>
-              <div style={{ position: 'relative' }}>
-                <Mail size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
-                <input
-                  type="email"
-                  className="input"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  required
-                  style={{ paddingLeft: 42 }}
-                />
-              </div>
+      ) : (
+        <form className="fit-auth-form" onSubmit={handleSubmit}>
+          <div className="fit-field">
+            <label htmlFor="reset-email">Email</label>
+            <div className="fit-input-box">
+              <Mail size={16} className="fit-input-icon" />
+              <input
+                id="reset-email"
+                type="email"
+                className="fit-input"
+                placeholder="you@example.com"
+                autoComplete="email"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                required
+              />
             </div>
+          </div>
 
-            <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
-              {loading ? <span className="spinner" style={{ width: 20, height: 20, borderWidth: 2 }} /> : 'Send Reset Link'}
-            </button>
-          </form>
-        )}
+          <button type="submit" className="fit-btn-primary" disabled={loading}>
+            {loading ? (
+              <span
+                className="spinner"
+                style={{ width: 18, height: 18, borderWidth: 2, borderColor: '#090a0d transparent' }}
+              />
+            ) : (
+              <>
+                Send reset link <ArrowRight size={16} />
+              </>
+            )}
+          </button>
+        </form>
+      )}
 
-        <div className="auth-footer">
-          <Link to="/login"><ArrowLeft size={14} style={{ display: 'inline', verticalAlign: 'middle' }} /> Back to Sign In</Link>
-        </div>
+      <div className="fit-auth-footer">
+        Remembered your password?
+        <Link to="/login">Sign in</Link>
       </div>
-    </div>
+    </AuthShell>
   );
 }

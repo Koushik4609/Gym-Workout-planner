@@ -1,467 +1,353 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
-import { calculateBMI, getBMICategory } from '../data/nutritionData';
-import { User, Ruler, Weight, Calendar, Target, Dumbbell, Save, CheckCircle, Upload, Eye, Activity } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { motion } from 'framer-motion';
+import { SpotlightCard, AnimatedNumber } from '../components/MotionPrimitives';
+import {
+  CheckCircle2, User, Activity, Dumbbell,
+  HeartPulse, Utensils, Edit3, X, Save, Camera
+} from 'lucide-react';
+import './Profile.css';
 
-const GOALS = [
-  { value: 'Muscle Gain', emoji: '💪', desc: 'Build lean muscle mass' },
-  { value: 'Fat Loss', emoji: '🔥', desc: 'Burn fat, stay lean' },
-  { value: 'Strength', emoji: '🏋️', desc: 'Get stronger' },
-  { value: 'Athletic Performance', emoji: '🏃', desc: 'Boost power & agility' },
-  { value: 'General Fitness', emoji: '⚡', desc: 'Overall health' }
-];
+const INJURY_OPTIONS = ['Shoulder', 'Knee', 'Lower Back', 'Neck', 'Wrist', 'Ankle', 'None'];
 
-const LEVELS = [
-  { value: 'Beginner', emoji: '🌱', desc: '0-6 months' },
-  { value: 'Intermediate', emoji: '🌿', desc: '6-24 months' },
-  { value: 'Advanced', emoji: '🌳', desc: '2+ years' }
-];
-
-const EQUIPMENT = [
-  { value: 'Full Gym', emoji: '🏢', desc: 'Full equipment' },
-  { value: 'Dumbbells Only', emoji: '🏠', desc: 'Dumbbells & bench' },
-  { value: 'Home Workout', emoji: '🏡', desc: 'Bodyweight only' },
-  { value: 'Resistance Bands', emoji: '🎗️', desc: 'Bands & accessories' }
-];
-
-const DEFAULT_AVATARS = ['🦁', '🦊', '🦅', '🦍', '🐺', '⚡'];
+function compressAvatarToDataUrl(file, maxW = 256, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxW / img.width);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = reject;
+      img.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function Profile() {
   const { currentUser } = useAuth();
-  const { profile: dataProfile, prs, updateProfile } = useData();
-  const [saved, setSaved] = useState(false);
-  
-  // Profile settings state
-  const [profile, setProfile] = useState(() => {
-    const saved = localStorage.getItem('fitforge-profile');
-    const defaultProfile = {
-      name: currentUser?.displayName || '',
-      age: '',
-      gender: '',
-      height: '',
-      weight: '',
-      goal: '',
-      level: '',
-      equipment: '',
-      daysPerWeek: '',
-      avatar: '👤'
-    };
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        return { ...defaultProfile, ...parsed };
-      } catch (e) {
-        return defaultProfile;
+  const { profile: dataProfile, updateProfile } = useData();
+
+  const [editingSection, setEditingSection] = useState(null);
+  const [editForm, setEditForm] = useState({});
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const profile = dataProfile || {};
+
+  const handleEdit = (section) => {
+    setSaveError('');
+    setEditForm({
+      ...profile,
+      workoutDays: profile.workoutDays || profile.daysPerWeek || 4,
+      waterIntake: profile.waterIntake || profile.waterGoal || ''
+    });
+    setEditingSection(section);
+  };
+
+  const handleSave = async () => {
+    if (saving) return;
+    setSaveError('');
+
+    if (editingSection === 'personal') {
+      const age = Number(editForm.age);
+      if (editForm.age !== '' && (Number.isNaN(age) || age < 12 || age > 100)) {
+        setSaveError('Age must be between 12 and 100.');
+        return;
       }
     }
-    return defaultProfile;
-  });
-
-  // Body Measurements State
-  const [measurements, setMeasurements] = useState({
-    chest: '',
-    waist: '',
-    hips: '',
-    arms: '',
-    thighs: ''
-  });
-  
-  const [measurementsHistory, setMeasurementsHistory] = useState([]);
-
-  // Photos State (base64 string links)
-  const [photoStart, setPhotoStart] = useState('');
-  const [photoCurrent, setPhotoCurrent] = useState('');
-
-  // Load measurements & photos history on mount
-  useEffect(() => {
-    const history = localStorage.getItem('fitforge-measurements-history');
-    if (history) setMeasurementsHistory(JSON.parse(history));
-
-    const pStart = localStorage.getItem('fitforge-photo-start');
-    if (pStart) setPhotoStart(pStart);
-
-    const pCurrent = localStorage.getItem('fitforge-photo-current');
-    if (pCurrent) setPhotoCurrent(pCurrent);
-  }, []);
-
-  function update(field, value) {
-    setProfile(prev => ({ ...prev, [field]: value }));
-    setSaved(false);
-  }
-
-  function handleSave(e) {
-    e.preventDefault();
-    if (updateProfile) {
-      updateProfile(profile);
-    } else {
-      localStorage.setItem('fitforge-profile', JSON.stringify(profile));
+    if (editingSection === 'metrics') {
+      const h = Number(editForm.height);
+      const w = Number(editForm.weight);
+      const bf = Number(editForm.bodyFat);
+      if (editForm.height !== '' && (Number.isNaN(h) || h < 100 || h > 250)) {
+        setSaveError('Height must be between 100 and 250 cm.');
+        return;
+      }
+      if (editForm.weight !== '' && (Number.isNaN(w) || w < 25 || w > 350)) {
+        setSaveError('Weight must be between 25 and 350 kg.');
+        return;
+      }
+      if (editForm.bodyFat !== '' && editForm.bodyFat !== undefined && (Number.isNaN(bf) || bf < 3 || bf > 70)) {
+        setSaveError('Body fat must be between 3% and 70%.');
+        return;
+      }
     }
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
-  }
+    if (editingSection === 'workout') {
+      const days = Number(editForm.workoutDays);
+      if (editForm.workoutDays !== '' && (Number.isNaN(days) || days < 1 || days > 7)) {
+        setSaveError('Days per week must be between 1 and 7.');
+        return;
+      }
+    }
 
-  // Handle measurement logging
-  function handleLogMeasurements() {
-    const keys = Object.keys(measurements);
-    const hasValues = keys.some(k => measurements[k] !== '');
-    if (!hasValues) return;
+    const payload = { ...editForm };
+    if (payload.workoutDays !== undefined) payload.daysPerWeek = Number(payload.workoutDays) || 4;
+    if (payload.waterIntake !== undefined && payload.waterIntake !== '') payload.waterGoal = Number(payload.waterIntake) || 3;
 
-    const newLog = {
-      date: new Date().toLocaleDateString(),
-      chest: measurements.chest || '—',
-      waist: measurements.waist || '—',
-      hips: measurements.hips || '—',
-      arms: measurements.arms || '—',
-      thighs: measurements.thighs || '—'
-    };
+    setSaving(true);
+    try {
+      if (updateProfile) await updateProfile(payload);
+      setEditingSection(null);
+    } catch {
+      setSaveError('Failed to save profile changes. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
-    const updatedHistory = [newLog, ...measurementsHistory];
-    setMeasurementsHistory(updatedHistory);
-    localStorage.setItem('fitforge-measurements-history', JSON.stringify(updatedHistory));
-    
-    // Reset inputs
-    setMeasurements({ chest: '', waist: '', hips: '', arms: '', thighs: '' });
-  }
+  const handleCancel = () => {
+    setSaveError('');
+    setEditingSection(null);
+  };
 
-  // Handle Photo uploading (convert to base64)
-  function handlePhotoUpload(e, type) {
-    const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64String = reader.result;
-        if (type === 'start') {
-          setPhotoStart(base64String);
-          localStorage.setItem('fitforge-photo-start', base64String);
-        } else {
-          setPhotoCurrent(base64String);
-          localStorage.setItem('fitforge-photo-current', base64String);
-        }
+  const handleAvatarUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !file.type.startsWith('image/')) return;
+    try {
+      const photoURL = await compressAvatarToDataUrl(file);
+      await updateProfile({ photoURL });
+    } catch {
+      setSaveError('Failed to update profile photo.');
+    }
+  };
+
+  const toggleInjuryEdit = (injury) => {
+    setEditForm(prev => {
+      const curr = prev.injuries || [];
+      if (injury === 'None') return { ...prev, injuries: ['None'] };
+      const withoutNone = curr.filter(i => i !== 'None');
+      return {
+        ...prev,
+        injuries: withoutNone.includes(injury)
+          ? withoutNone.filter(i => i !== injury)
+          : [...withoutNone, injury]
       };
-      reader.readAsDataURL(file);
-    }
-  }
+    });
+  };
 
-  const bmi = calculateBMI(profile.weight, profile.height);
-  const bmiCat = getBMICategory(parseFloat(bmi));
+  const containerVars = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.08 } } };
+  const itemVars = { hidden: { opacity: 0, y: 15 }, visible: { opacity: 1, y: 0 } };
 
-  return (
-    <div className="animate-fadeIn page-transition">
-      <div className="section-header">
-        <div>
-          <h2>My Profile</h2>
-          <p>Manage your metrics, measurements history, goals, and progress photos</p>
-        </div>
-        <button className="btn btn-primary" onClick={handleSave}>
-          {saved ? <><CheckCircle size={16} /> Saved!</> : <><Save size={16} /> Save Profile</>}
-        </button>
-      </div>
-
-      {/* Avatar Section */}
-      <div className="card profile-avatar-section animate-slideUp glass-premium" style={{ display: 'flex', gap: 24, alignItems: 'center' }}>
-        <div 
-          className="profile-avatar" 
-          style={{ 
-            fontSize: 'var(--text-4xl)', display: 'flex', alignItems: 'center', 
-            justifyContent: 'center', background: 'var(--gradient-primary)',
-            width: 80, height: 80, borderRadius: '50%'
-          }}
-        >
-          {profile.avatar}
-        </div>
-        <div>
-          <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 800 }}>{profile.name}</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginBottom: 8 }}>
-            {profile.level} • {profile.goal} • {profile.equipment}
-          </p>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Choose Icon:</span>
-            {DEFAULT_AVATARS.map(av => (
-              <button 
-                key={av} 
-                className="btn btn-ghost btn-sm" 
-                onClick={() => update('avatar', av)}
-                style={{ padding: 4, minWidth: 32, fontSize: 16, border: profile.avatar === av ? '1px solid var(--brand-primary)' : 'none' }}
-              >
-                {av}
+  const renderEditableCard = (title, icon, sectionId, fields) => {
+    const isEditing = editingSection === sectionId;
+    return (
+      <motion.div variants={itemVars} className="prof-card">
+        <div className="prof-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div className="prof-card-icon">{icon}</div>
+            <h2 className="prof-card-title">{title}</h2>
+          </div>
+          {!isEditing ? (
+            <button type="button" className="prof-icon-btn" aria-label={`Edit ${title}`} onClick={() => handleEdit(sectionId)}>
+              <Edit3 size={18} />
+            </button>
+          ) : (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="prof-icon-btn cancel" aria-label="Cancel edits" onClick={handleCancel} disabled={saving}>
+                <X size={18} />
               </button>
-            ))}
-          </div>
+              <button type="button" className="prof-icon-btn save" aria-label="Save edits" onClick={handleSave} disabled={saving}>
+                <Save size={18} />
+              </button>
+            </div>
+          )}
         </div>
-      </div>
 
-      {/* Gamification Section */}
-      {dataProfile && (
-        <div className="card glass-premium animate-slideUp" style={{ marginTop: 'var(--space-6)', marginBottom: 'var(--space-6)', padding: 'var(--space-5)', background: 'var(--bg-tertiary)' }}>
-          <h3 style={{ marginBottom: 'var(--space-4)', display: 'flex', alignItems: 'center', gap: 8 }}><Target size={20} className="text-brand-primary" /> Fitness Journey</h3>
-          
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', marginBottom: 'var(--space-5)' }}>
-            <div style={{ textAlign: 'center', padding: 'var(--space-3) var(--space-5)', background: 'var(--bg-primary)', borderRadius: 'var(--radius-lg)' }}>
-              <div style={{ fontSize: 'var(--text-3xl)', fontWeight: 800, fontFamily: 'var(--font-display)', color: 'var(--brand-primary)' }}>{dataProfile.level || 1}</div>
-              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: 1 }}>Level</div>
-            </div>
-            
-            <div style={{ flex: 1 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 'var(--text-sm)' }}>
-                <span style={{ fontWeight: 600 }}>XP Progress</span>
-                <span style={{ color: 'var(--text-secondary)' }}>{(dataProfile.xp || 0).toLocaleString()} XP</span>
-              </div>
-              <div className="progress-bar-container" style={{ height: 8, background: 'var(--bg-primary)', borderRadius: 4, overflow: 'hidden' }}>
-                <div className="progress-bar-fill" style={{ width: `${((dataProfile.xp || 0) % 1000) / 10}%`, height: '100%', background: 'var(--gradient-primary)', borderRadius: 4 }} />
-              </div>
-              <div style={{ marginTop: 6, fontSize: 11, color: 'var(--text-tertiary)', textAlign: 'right' }}>
-                {1000 - ((dataProfile.xp || 0) % 1000)} XP to Next Level
-              </div>
-            </div>
-            
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 800, color: 'var(--brand-warning)' }}>🔥 {dataProfile.streak || 0}</div>
-              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: 1 }}>Day Streak</div>
-            </div>
-          </div>
-          
-          <div>
-            <span style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginBottom: 8, display: 'block' }}>Unlocked Badges ({(dataProfile.badges || []).length})</span>
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              {(dataProfile.badges || []).map((badge, idx) => (
-                <div key={idx} style={{ padding: '6px 12px', background: 'rgba(245,158,11,0.1)', color: 'var(--brand-warning)', borderRadius: 20, fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  🎖️ {badge}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Personal Records Module */}
-      {prs && (
-        <div className="card glass-premium animate-slideUp stagger-1" style={{ marginBottom: 'var(--space-6)' }}>
-          <h3 style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, marginBottom: 'var(--space-4)' }}>
-            <Activity size={20} style={{ color: 'var(--brand-primary)' }} /> Personal Records
-          </h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 'var(--space-4)' }}>
-            {Object.entries(prs).map(([lift, data]) => {
-              const improvement = data.current > data.previous ? ((data.current - data.previous) / data.previous * 100).toFixed(1) : 0;
-              const chartData = [
-                { name: 'Prev', weight: data.previous },
-                { name: 'Cur', weight: data.current }
-              ];
-              
+        <div className="prof-card-content">
+          <div className="prof-grid">
+            {fields.map(field => {
+              const displayVal = profile[field.key] ?? (field.fallbackKey ? profile[field.fallbackKey] : undefined);
+              const inputVal = editForm[field.key] ?? '';
               return (
-                <div key={lift} style={{ background: 'var(--bg-tertiary)', padding: 'var(--space-4)', borderRadius: 'var(--radius-lg)', display: 'flex', flexDirection: 'column' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                    <div>
-                      <div style={{ fontSize: 11, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: 1 }}>{lift}</div>
-                      <div style={{ fontSize: 28, fontWeight: 900, fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>{data.current} <span style={{ fontSize: 14, color: 'var(--text-tertiary)' }}>lbs</span></div>
-                    </div>
-                    {improvement > 0 && (
-                      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--brand-success)', display: 'flex', alignItems: 'center', gap: 2, background: 'rgba(16,185,129,0.1)', padding: '4px 8px', borderRadius: 12 }}>
-                        ↑ {improvement}%
-                      </div>
-                    )}
-                  </div>
-                  
-                  <div style={{ flex: 1, minHeight: 60, marginLeft: -10, marginBottom: -10 }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={chartData}>
-                        <defs>
-                          <linearGradient id={`color-${lift}`} x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="var(--brand-primary)" stopOpacity={0.3}/>
-                            <stop offset="95%" stopColor="var(--brand-primary)" stopOpacity={0}/>
-                          </linearGradient>
-                        </defs>
-                        <Tooltip contentStyle={{ background: 'rgba(20,20,30,0.9)', border: 'none', borderRadius: 8 }} />
-                        <Area type="monotone" dataKey="weight" stroke="var(--brand-primary)" fillOpacity={1} fill={`url(#color-${lift})`} />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
+                <div key={field.key} className="prof-field">
+                  <label className="prof-label">{field.label}</label>
+                  {isEditing ? (
+                    field.type === 'select' ? (
+                      <select
+                        className="prof-input"
+                        value={inputVal}
+                        onChange={e => setEditForm({ ...editForm, [field.key]: e.target.value })}
+                      >
+                        <option value="">Select</option>
+                        {field.options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                      </select>
+                    ) : (
+                      <input
+                        className="prof-input"
+                        type={field.type || 'text'}
+                        min={field.min}
+                        max={field.max}
+                        step={field.step}
+                        value={inputVal}
+                        onChange={e => setEditForm({ ...editForm, [field.key]: e.target.value })}
+                      />
+                    )
+                  ) : (
+                    <div className="prof-value">{displayVal !== undefined && displayVal !== '' ? displayVal : 'Not set'}</div>
+                  )}
                 </div>
               );
             })}
           </div>
         </div>
-      )}
+      </motion.div>
+    );
+  };
 
-      <div className="profile-grid" style={{ marginTop: 'var(--space-6)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-6)' }}>
-        
-        {/* Personal Details */}
-        <div className="card profile-section animate-slideUp stagger-1 glass-premium">
-          <h3 style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}><User size={20} style={{ color: 'var(--brand-primary-light)' }} /> Personal Info</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-            <div className="input-group">
-              <label>Full Name</label>
-              <input className="input" value={profile.name} onChange={e => update('name', e.target.value)} />
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
-              <div className="input-group">
-                <label>Age</label>
-                <input className="input" type="number" value={profile.age} onChange={e => update('age', parseInt(e.target.value) || 0)} />
-              </div>
-              <div className="input-group">
-                <label>Gender</label>
-                <select className="input select" value={profile.gender} onChange={e => update('gender', e.target.value)}>
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
-              <div className="input-group">
-                <label>Height (cm)</label>
-                <input className="input" type="number" value={profile.height} onChange={e => update('height', parseInt(e.target.value) || 0)} />
-              </div>
-              <div className="input-group">
-                <label>Weight (kg)</label>
-                <input className="input" type="number" value={profile.weight} onChange={e => update('weight', parseInt(e.target.value) || 0)} />
-              </div>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px', background: 'var(--bg-tertiary)', borderRadius: 'var(--radius-md)', alignItems: 'center' }}>
-              <div>
-                <div style={{ fontSize: 10, color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>Body Mass Index</div>
-                <div style={{ fontWeight: 800, fontSize: 'var(--text-xl)', color: bmiCat.color }}>{bmi} <span style={{ fontSize: 11, fontWeight: 400 }}>{bmiCat.label}</span></div>
-              </div>
-            </div>
+  const avatarSrc = profile.photoURL || currentUser?.photoURL;
+
+  return (
+    <motion.div className="profile-page-container" variants={containerVars} initial="hidden" animate="visible">
+      {/* ── Premium Hero Header ── */}
+      <SpotlightCard variants={itemVars} className="prof-hero">
+        <div className="prof-avatar-container">
+          <div className="prof-avatar">
+            {avatarSrc ? <img src={avatarSrc} alt="Profile" /> : <User size={48} />}
+          </div>
+          <label className="prof-badge-verified" style={{ cursor: 'pointer' }} title="Update profile photo" aria-label="Upload profile photo">
+            <Camera size={14} />
+            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={handleAvatarUpload} />
+          </label>
+        </div>
+        <div className="prof-hero-info">
+          <h1 className="prof-hero-name" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {profile.name || currentUser?.displayName || 'Fitness Athlete'}
+            <CheckCircle2 size={18} color="var(--brand-success)" />
+          </h1>
+          <div className="prof-hero-username">{profile.nickname ? `"${profile.nickname}"` : currentUser?.email}</div>
+          <div className="prof-hero-stats" style={{ marginTop: 12 }}>
+            <div className="prof-stat-pill">{profile.fitnessGoal || 'No Goal Set'}</div>
+            <div className="prof-stat-pill">Level <AnimatedNumber value={Math.floor((profile.xp || 0) / 1000) + 1} /></div>
           </div>
         </div>
+      </SpotlightCard>
 
-        {/* Body Measurements Log Form */}
-        <div className="card profile-section animate-slideUp stagger-2 glass-premium">
-          <h3 style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}><Ruler size={20} style={{ color: 'var(--brand-secondary)' }} /> Body Measurements (cm)</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 'var(--space-4)' }}>
-            <div className="input-group">
-              <label>Chest</label>
-              <input className="input" type="number" placeholder="cm" value={measurements.chest} onChange={e => setMeasurements(m => ({ ...m, chest: e.target.value }))} />
-            </div>
-            <div className="input-group">
-              <label>Waist</label>
-              <input className="input" type="number" placeholder="cm" value={measurements.waist} onChange={e => setMeasurements(m => ({ ...m, waist: e.target.value }))} />
-            </div>
-            <div className="input-group">
-              <label>Hips</label>
-              <input className="input" type="number" placeholder="cm" value={measurements.hips} onChange={e => setMeasurements(m => ({ ...m, hips: e.target.value }))} />
-            </div>
-            <div className="input-group">
-              <label>Arms</label>
-              <input className="input" type="number" placeholder="cm" value={measurements.arms} onChange={e => setMeasurements(m => ({ ...m, arms: e.target.value }))} />
-            </div>
-            <div className="input-group">
-              <label>Thighs</label>
-              <input className="input" type="number" placeholder="cm" value={measurements.thighs} onChange={e => setMeasurements(m => ({ ...m, thighs: e.target.value }))} />
-            </div>
-            <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-              <button className="btn btn-primary w-full" onClick={handleLogMeasurements} style={{ height: 42 }}>
-                Log Sizes
+      {saveError && (
+        <div style={{ padding: '10px 14px', borderRadius: 'var(--radius-md)', background: 'rgba(255,69,58,0.1)', border: '1px solid rgba(255,69,58,0.3)', color: '#fca5a5', fontSize: 13 }}>
+          {saveError}
+        </div>
+      )}
+
+      {/* ── 1. Personal Details ── */}
+      {renderEditableCard('Personal Details', <User size={20} />, 'personal', [
+        { label: 'Full Name', key: 'name' },
+        { label: 'Nickname', key: 'nickname' },
+        { label: 'Age', key: 'age', type: 'number', min: 12, max: 100 },
+        { label: 'Gender', key: 'gender', type: 'select', options: ['Male', 'Female', 'Other'] }
+      ])}
+
+      {/* ── 2. Body Metrics ── */}
+      {renderEditableCard('Body Metrics', <Activity size={20} />, 'metrics', [
+        { label: 'Height (cm)', key: 'height', type: 'number', min: 100, max: 250 },
+        { label: 'Weight (kg)', key: 'weight', type: 'number', min: 25, max: 350, step: 0.1 },
+        { label: 'Body Fat (%)', key: 'bodyFat', type: 'number', min: 3, max: 70, step: 0.1 },
+        { label: 'Activity Level', key: 'activityLevel', type: 'select', options: ['Sedentary', 'Lightly Active', 'Moderately Active', 'Very Active'] }
+      ])}
+
+      {/* ── 3. Workout Preferences ── */}
+      {renderEditableCard('Workout Preferences', <Dumbbell size={20} />, 'workout', [
+        { label: 'Primary Goal', key: 'fitnessGoal', type: 'select', options: ['Build Muscle', 'Lose Fat', 'Maintain Weight', 'Build Strength', 'Improve Endurance', 'Improve Overall Health', 'Body Recomposition'] },
+        { label: 'Experience', key: 'experience', type: 'select', options: ['Beginner', 'Intermediate', 'Advanced'] },
+        { label: 'Location', key: 'workoutLocation', type: 'select', options: ['Gym', 'Home', 'Both'] },
+        { label: 'Days per Week', key: 'workoutDays', fallbackKey: 'daysPerWeek', type: 'number', min: 1, max: 7 },
+        { label: 'Duration (mins)', key: 'workoutDuration', type: 'select', options: ['20', '40', '60', '90+'] }
+      ])}
+
+      {/* ── 4. Lifestyle & Nutrition ── */}
+      {renderEditableCard('Lifestyle & Nutrition', <Utensils size={20} />, 'lifestyle', [
+        { label: 'Diet Type', key: 'diet', type: 'select', options: ['Vegetarian', 'Eggetarian', 'Non-Vegetarian', 'Vegan'] },
+        { label: 'Avg Sleep (hrs)', key: 'sleepHours', type: 'number', min: 2, max: 16, step: 0.5 },
+        { label: 'Water Intake (L)', key: 'waterIntake', fallbackKey: 'waterGoal', type: 'number', min: 0.5, max: 12, step: 0.5 },
+        { label: 'Daily Steps Goal', key: 'dailySteps', type: 'number', min: 1000, max: 50000, step: 500 }
+      ])}
+
+      {/* ── 5. Health (Editable) ── */}
+      <motion.div variants={itemVars} className="prof-card">
+        <div className="prof-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div className="prof-card-icon"><HeartPulse size={20} /></div>
+            <h2 className="prof-card-title">Health</h2>
+          </div>
+          {editingSection !== 'health' ? (
+            <button type="button" className="prof-icon-btn" aria-label="Edit Health" onClick={() => handleEdit('health')}>
+              <Edit3 size={18} />
+            </button>
+          ) : (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="prof-icon-btn cancel" aria-label="Cancel edits" onClick={handleCancel} disabled={saving}>
+                <X size={18} />
+              </button>
+              <button type="button" className="prof-icon-btn save" aria-label="Save edits" onClick={handleSave} disabled={saving}>
+                <Save size={18} />
               </button>
             </div>
-          </div>
-
-          {/* Measurements History Table */}
-          <div style={{ maxHeight: 150, overflowY: 'auto', borderTop: '1px solid var(--border-primary)', paddingTop: 12 }}>
-            <h4 style={{ fontSize: 11, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: 6 }}>Log History</h4>
-            {measurementsHistory.length === 0 ? (
-              <p style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>No dimensions logged yet.</p>
+          )}
+        </div>
+        <div className="prof-card-content">
+          <div className="prof-field" style={{ marginBottom: 16 }}>
+            <label className="prof-label">Injuries</label>
+            {editingSection === 'health' ? (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                {INJURY_OPTIONS.map(injury => {
+                  const selected = (editForm.injuries || []).includes(injury);
+                  return (
+                    <button
+                      key={injury}
+                      type="button"
+                      onClick={() => toggleInjuryEdit(injury)}
+                      style={{
+                        padding: '6px 14px',
+                        borderRadius: 100,
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        background: selected ? 'var(--brand-primary)' : 'var(--bg-tertiary)',
+                        color: selected ? 'var(--brand-on-primary)' : 'var(--text-primary)',
+                        border: `1px solid ${selected ? 'var(--brand-primary)' : 'var(--border-primary)'}`
+                      }}
+                    >
+                      {injury}
+                    </button>
+                  );
+                })}
+              </div>
             ) : (
-              <table style={{ width: '100%', fontSize: 11, borderCollapse: 'collapse', textAlign: 'left' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--border-secondary)', color: 'var(--text-tertiary)' }}>
-                    <th style={{ padding: 4 }}>Date</th>
-                    <th style={{ padding: 4 }}>Chest</th>
-                    <th style={{ padding: 4 }}>Waist</th>
-                    <th style={{ padding: 4 }}>Hips</th>
-                    <th style={{ padding: 4 }}>Arms</th>
-                    <th style={{ padding: 4 }}>Thighs</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {measurementsHistory.map((m, idx) => (
-                    <tr key={idx} style={{ borderBottom: '1px solid var(--border-primary)' }}>
-                      <td style={{ padding: 4, fontWeight: 600 }}>{m.date}</td>
-                      <td style={{ padding: 4 }}>{m.chest} cm</td>
-                      <td style={{ padding: 4 }}>{m.waist} cm</td>
-                      <td style={{ padding: 4 }}>{m.hips} cm</td>
-                      <td style={{ padding: 4 }}>{m.arms} cm</td>
-                      <td style={{ padding: 4 }}>{m.thighs} cm</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                {(profile.injuries || []).map(i => (
+                  <div key={i} style={{ background: 'var(--bg-tertiary)', border: '1px solid var(--border-primary)', padding: '6px 12px', borderRadius: 100, fontSize: 13, fontWeight: 600 }}>{i}</div>
+                ))}
+                {(!profile.injuries || profile.injuries.length === 0) && <span className="prof-value">None</span>}
+              </div>
+            )}
+          </div>
+          <div className="prof-field">
+            <label className="prof-label">Medical Conditions</label>
+            {editingSection === 'health' ? (
+              <textarea
+                className="prof-input"
+                rows={3}
+                value={editForm.medicalConditions || ''}
+                onChange={e => setEditForm({ ...editForm, medicalConditions: e.target.value })}
+                placeholder="E.g., Asthma, Hypertension..."
+                style={{ resize: 'vertical', marginTop: 4 }}
+              />
+            ) : (
+              <div className="prof-value">{profile.medicalConditions || 'None'}</div>
             )}
           </div>
         </div>
-
-        {/* Fitness Goal Selection Card */}
-        <div className="card profile-section animate-slideUp stagger-3 glass-premium" style={{ gridColumn: 'span 2' }}>
-          <h3 style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}><Target size={20} style={{ color: 'var(--brand-success)' }} /> Fitness Target Goal</h3>
-          <div className="option-grid" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
-            {GOALS.map(g => (
-              <div
-                key={g.value}
-                className={`option-card ${profile.goal === g.value ? 'selected' : ''}`}
-                onClick={() => update('goal', g.value)}
-                style={{ cursor: 'pointer' }}
-              >
-                <div className="option-card-icon">{g.emoji}</div>
-                <div style={{ fontWeight: 600, fontSize: 13 }}>{g.value}</div>
-                <div style={{ fontSize: 10, color: 'var(--text-tertiary)', marginTop: 2 }}>{g.desc}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Progress Photos Log */}
-        <div className="card profile-section animate-slideUp stagger-4 glass-premium" style={{ gridColumn: 'span 2' }}>
-          <h3 style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}><Calendar size={20} style={{ color: 'var(--brand-warning)' }} /> physique Progress Comparison</h3>
-          <p style={{ color: 'var(--text-secondary)', fontSize: 12, marginBottom: 'var(--space-4)' }}>Compare your physique shift side-by-side between Month 1 (Start) and Month 2 (Current).</p>
-          
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-6)', textAlign: 'center' }}>
-            
-            {/* Month 1: Start Photo */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center' }}>
-              <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>Month 1 (Baseline)</div>
-              <div style={{
-                width: '100%', height: 260, background: 'var(--bg-tertiary)',
-                borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-secondary)',
-                overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center'
-              }}>
-                {photoStart ? (
-                  <img src={photoStart} alt="Baseline Physique" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                ) : (
-                  <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>No image uploaded</div>
-                )}
-              </div>
-              <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
-                <Upload size={12} /> Upload Photo
-                <input type="file" onChange={(e) => handlePhotoUpload(e, 'start')} accept="image/*" style={{ display: 'none' }} />
-              </label>
-            </div>
-
-            {/* Month 2: Current Photo */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center' }}>
-              <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>Month 2 (Current Status)</div>
-              <div style={{
-                width: '100%', height: 260, background: 'var(--bg-tertiary)',
-                borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-secondary)',
-                overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center'
-              }}>
-                {photoCurrent ? (
-                  <img src={photoCurrent} alt="Current Physique" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                ) : (
-                  <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>No image uploaded</div>
-                )}
-              </div>
-              <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
-                <Upload size={12} /> Upload Photo
-                <input type="file" onChange={(e) => handlePhotoUpload(e, 'current')} accept="image/*" style={{ display: 'none' }} />
-              </label>
-            </div>
-
-          </div>
-        </div>
-
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

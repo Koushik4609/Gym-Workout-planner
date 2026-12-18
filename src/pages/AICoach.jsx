@@ -1,102 +1,195 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { useOutletContext } from 'react-router-dom';
+import { useData } from '../contexts/DataContext';
+import './AICoach.css';
 import { chatWithCoachAI } from '../services/aiService';
-import { Send, Bot, User, Sparkles, Mic, MicOff, Trash2 } from 'lucide-react';
+import { Bot, Send, Mic, MicOff, Trash2, Sparkles, Menu, Clock, Trophy, Activity, TrendingUp, TrendingDown, Flame } from 'lucide-react';
 
-const PROMPT_CATEGORIES = [
-  { category: '🏋️ Workout', prompts: ['How many sets should I do?', 'Best split for building muscle?', 'What is progressive overload?'] },
-  { category: '🥗 Nutrition', prompts: ['How much protein do I need?', 'Evidence-based supplements?', 'Healthy meal prep ideas'] },
-  { category: '📈 Bulking', prompts: ['How do I lean bulk?', 'Calorie surplus guidelines?', 'Optimal rate of weight gain'] },
-  { category: '🔥 Cutting', prompts: ['How to lose fat without losing muscle?', 'High protein fat loss diet?', 'Safe daily calorie deficit'] },
-  { category: '🔄 Recovery', prompts: ['How to reduce muscle soreness?', 'Best stretches for flexibility?', 'How much sleep for recovery?'] }
+/* ─────────────────────────────────────────────────────────────
+   Prompt library
+───────────────────────────────────────────────────────────── */
+const CATEGORIES = [
+  {
+    label: '🏋️ Workout',
+    prompts: [
+      'How many sets per muscle per week?',
+      'Best push/pull/legs split?',
+      'What is progressive overload?',
+      'How long should I rest between sets?',
+    ],
+  },
+  {
+    label: '🥗 Nutrition',
+    prompts: [
+      'How much protein do I need daily?',
+      'Best evidence-based supplements?',
+      'Healthy high-protein meal ideas',
+      'Should I eat before or after gym?',
+    ],
+  },
+  {
+    label: '📈 Bulking',
+    prompts: [
+      'How do I lean bulk correctly?',
+      'Optimal calorie surplus for muscle?',
+      'How fast should I gain weight?',
+      'Best foods for a clean bulk?',
+    ],
+  },
+  {
+    label: '🔥 Cutting',
+    prompts: [
+      'How to lose fat without losing muscle?',
+      'What calorie deficit is safe?',
+      'High protein cutting diet plan?',
+      'Should I do cardio when cutting?',
+    ],
+  },
+  {
+    label: '🔄 Recovery',
+    prompts: [
+      'How to reduce DOMS?',
+      'Best stretches for flexibility?',
+      'How much sleep do I need to grow?',
+      'Active recovery ideas?',
+    ],
+  },
 ];
 
+const INITIAL_MESSAGE = {
+  id: 'init',
+  role: 'ai',
+  text:
+    "Hey! 💪 I'm your **FitLife AI Coach**.\n\nI can help you with:\n• 🏋️ **Workout plans**\n• 🥗 **Nutrition & Macros**\n• 📈 **Bulking & Cutting**\n• 🔄 **Recovery & Sleep**\n\nPick a topic below or ask me anything!",
+};
+
+/* ─────────────────────────────────────────────────────────────
+   Markdown-lite renderer (bold, newlines)
+───────────────────────────────────────────────────────────── */
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderText(text) {
+  return escapeHtml(String(text || ''))
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/_(.*?)_/g, '<em>$1</em>')
+    .replace(/\n/g, '<br/>');
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Component
+───────────────────────────────────────────────────────────── */
 export default function AICoach() {
-  // Load message history from localStorage
+  const { timelineEvents, profile } = useData();
+  const [currentTab, setCurrentTab] = useState('chat'); // 'chat' | 'timeline'
   const [messages, setMessages] = useState(() => {
-    const saved = localStorage.getItem('fitforge-coach-chat');
-    return saved ? JSON.parse(saved) : [
-      {
-        id: 1,
-        type: 'ai',
-        text: "Hey! 💪 I'm your FitForge AI Coach. I can help you with:\n\n🏋️ **Workout Advice** — Sets, reps, splits, progressive overload\n📐 **Form Tips** — Squats, bench press, deadlifts\n🥗 **Nutrition** — Macros, meal planning, supplements\n📈 **Bulking & Cutting** — Muscle gain, fat loss cycles\n🔄 **Recovery** — Sleep, stretching, DOMS relief\n\nChoose a suggestion below or write/speak your question!"
-      }
-    ];
+    try {
+      const saved = localStorage.getItem('aicoach-messages-v3');
+      return saved ? JSON.parse(saved) : [INITIAL_MESSAGE];
+    } catch {
+      return [INITIAL_MESSAGE];
+    }
   });
 
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const [activeCategory, setActiveCategory] = useState(PROMPT_CATEGORIES[0].category);
+  const [activeCategory, setActiveCategory] = useState(CATEGORIES[0].label);
   const [isListening, setIsListening] = useState(false);
-  
-  const messagesEndRef = useRef(null);
+  const [showCategories, setShowCategories] = useState(false);
 
-  // Save history to localStorage
+  const bottomRef = useRef(null);
+  const inputRef = useRef(null);
+  const recognitionRef = useRef(null);
+  const rafRef = useRef(null);
+  const { setSidebarOpen } = useOutletContext() || {};
+
+  /* Persist messages */
   useEffect(() => {
-    localStorage.setItem('fitforge-coach-chat', JSON.stringify(messages));
+    try {
+      localStorage.setItem('aicoach-messages-v3', JSON.stringify(messages));
+    } catch { /* ignore quota */ }
   }, [messages]);
 
-  function scrollToBottom() {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }
-
+  /* Auto-scroll to bottom whenever messages or typing state changes */
   useEffect(() => {
-    scrollToBottom();
+    if (bottomRef.current) {
+      bottomRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
   }, [messages, isTyping]);
 
-  async function handleSend(text) {
-    const userMessage = text || input.trim();
-    if (!userMessage) return;
+  /* Textarea auto-grow */
+  const handleInput = (e) => {
+    setInput(e.target.value);
+    e.target.style.height = 'auto';
+    e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`;
+  };
 
-    const userMsg = {
-      id: Date.now(),
-      type: 'user',
-      text: userMessage
-    };
+  useEffect(() => {
+    if (!input && inputRef.current) {
+      inputRef.current.style.height = '44px';
+    }
+  }, [input]);
 
-    const newMessages = [...messages, userMsg];
-    setMessages(newMessages);
+  /* ── Send message ── */
+  const handleSend = useCallback(async (text) => {
+    const content = (text ?? input).trim();
+    if (!content || isTyping) return;
+
+    const userMsg = { id: `u-${Date.now()}`, role: 'user', text: content };
+    const nextMessages = [...messages, userMsg];
+    setMessages(nextMessages);
     setInput('');
     setIsTyping(true);
+    setShowCategories(false);
 
     try {
-      // Format messages for Groq API
-      const apiMessages = newMessages.map(msg => ({
-        role: msg.type === 'ai' ? 'assistant' : 'user',
-        content: msg.text
+      const apiHistory = nextMessages.map((m) => ({
+        role: m.role === 'ai' ? 'assistant' : 'user',
+        content: m.text,
       }));
 
-      const aiResponse = await chatWithCoachAI(apiMessages);
-      
-      setIsTyping(false); // Hide the loading dots
+      const response = await chatWithCoachAI(apiHistory, profile);
+      const aiId = `a-${Date.now()}`;
 
-      const aiMsgId = Date.now() + 1;
-      setMessages(prev => [...prev, { id: aiMsgId, type: 'ai', text: '' }]);
-      
-      // Simulate a natural typing effect (3 characters per 10ms)
-      for (let i = 0; i <= aiResponse.length; i += 3) {
-        setMessages(prev => prev.map(msg => 
-          msg.id === aiMsgId ? { ...msg, text: aiResponse.slice(0, i) } : msg
-        ));
-        await new Promise(r => setTimeout(r, 10));
-      }
-      
-      // Ensure the final message text is exactly complete
-      setMessages(prev => prev.map(msg => 
-        msg.id === aiMsgId ? { ...msg, text: aiResponse } : msg
-      ));
-    } catch (error) {
-      console.error("AI Coach Error:", error);
-      const errorMsg = {
-        id: Date.now() + 1,
-        type: 'ai',
-        text: `I'm having trouble connecting to my training database right now (API Error). Let's try again in a moment! \n\n**DEBUG ERROR**: ${error.message}`
-      };
-      setMessages(prev => [...prev, errorMsg]);
-    } finally {
+      /* Typewriter effect */
       setIsTyping(false);
-    }
-  }
+      setMessages((prev) => [...prev, { id: aiId, role: 'ai', text: '' }]);
 
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      let i = 0;
+      const CHUNK = 4;
+      const tick = () => {
+        i = Math.min(i + CHUNK, response.length);
+        setMessages((prev) =>
+          prev.map((m) => (m.id === aiId ? { ...m, text: response.slice(0, i) } : m))
+        );
+        if (i < response.length) {
+          rafRef.current = requestAnimationFrame(tick);
+        } else {
+          rafRef.current = null;
+        }
+      };
+      rafRef.current = requestAnimationFrame(tick);
+    } catch (err) {
+      setIsTyping(false);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err-${Date.now()}`,
+          role: 'ai',
+          text: `Sorry, I couldn't connect. Please check your internet and try again.\n\n_${err.message}_`,
+        },
+      ]);
+    }
+  }, [input, isTyping, messages, profile]);
+
+  /* ── Enter key ── */
   function handleKeyDown(e) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -104,212 +197,294 @@ export default function AICoach() {
     }
   }
 
-  function handleClearHistory() {
-    if (window.confirm('Clear all conversation history?')) {
-      const reset = [
-        {
-          id: 1,
-          type: 'ai',
-          text: "Chat cleared. I'm ready to answer any of your fitness, workout, nutrition, or recovery questions! 💪"
-        }
-      ];
-      setMessages(reset);
-    }
-  }
-
-  // Voice Speech Recognition
-  const recognitionRef = useRef(null);
-
-  function handleVoiceInput() {
+  /* ── Voice input ── */
+  function toggleVoice() {
     if (isListening) {
       recognitionRef.current?.stop();
       setIsListening(false);
       return;
     }
-
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      alert("Web Speech API is not supported in this browser. Please try Chrome, Safari, or Edge.");
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      alert('Voice input is not supported in this browser.');
       return;
     }
+    const rec = new SR();
+    recognitionRef.current = rec;
+    rec.lang = 'en-US';
+    rec.interimResults = true;
+    rec.continuous = false;
 
-    const recognition = new SpeechRecognition();
-    recognitionRef.current = recognition;
-    recognition.lang = 'en-US';
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
+    let base = input ? input + ' ' : '';
 
-    let finalTranscriptAccumulated = input ? input + ' ' : '';
-
-    recognition.onstart = () => {
-      setIsListening(true);
-    };
-
-    recognition.onresult = (event) => {
-      let interimTranscript = '';
-      let finalTranscript = '';
-
-      for (let i = event.resultIndex; i < event.results.length; ++i) {
-        if (event.results[i].isFinal) {
-          finalTranscript += event.results[i][0].transcript;
-        } else {
-          interimTranscript += event.results[i][0].transcript;
-        }
+    rec.onstart = () => setIsListening(true);
+    rec.onresult = (e) => {
+      let interim = '';
+      let final = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) final += e.results[i][0].transcript;
+        else interim += e.results[i][0].transcript;
       }
-
-      if (finalTranscript) {
-        finalTranscriptAccumulated += finalTranscript + ' ';
-      }
-
-      setInput(finalTranscriptAccumulated + interimTranscript);
+      if (final) base += final + ' ';
+      setInput(base + interim);
     };
-
-    recognition.onerror = (event) => {
-      console.error('Speech Recognition Error', event.error);
-      setIsListening(false);
-    };
-
-    recognition.onend = () => {
-      setIsListening(false);
-    };
-
-    recognition.start();
+    rec.onerror = () => setIsListening(false);
+    rec.onend = () => setIsListening(false);
+    rec.start();
   }
 
-  function formatMessage(text) {
-    // Simple markdown-like formatting
-    return text
-      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\n/g, '<br/>')
-      .replace(/• /g, '&nbsp;&nbsp;• ');
+  /* ── Clear chat ── */
+  function handleClear() {
+    if (window.confirm('Clear all conversation history?')) {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      try { recognitionRef.current?.stop?.(); } catch { /* ignore */ }
+      setMessages([INITIAL_MESSAGE]);
+      localStorage.removeItem('aicoach-messages-v3');
+    }
   }
 
-  // Get active prompts
-  const activePrompts = PROMPT_CATEGORIES.find(c => c.category === activeCategory)?.prompts || [];
+  const activePrompts = CATEGORIES.find((c) => c.label === activeCategory)?.prompts ?? [];
 
   return (
-    <div className="animate-fadeIn page-transition">
-      <div className="section-header" style={{ marginBottom: 'var(--space-4)' }}>
-        <div>
-          <h2>AI Coach</h2>
-          <p>Your premium personal fitness advisor — ask or speak your questions!</p>
+    <div className="aicoach-wrapper">
+      {/* ── Header ── */}
+      <div className="aicoach-header">
+        <div className="aicoach-header-left">
+          {setSidebarOpen && (
+            <button className="aicoach-hamburger" onClick={() => setSidebarOpen(prev => !prev)}>
+              <Menu size={24} />
+            </button>
+          )}
+          <div className="aicoach-header-brand">
+            <div className="aicoach-avatar-container">
+              <div className="aicoach-avatar-ring"></div>
+              <div className="aicoach-avatar">
+                <Bot size={18} />
+              </div>
+            </div>
+            <div className="aicoach-header-info">
+              <h1 className="aicoach-title">FitLife AI Coach</h1>
+              <div className="aicoach-status">
+                <span className="status-dot"></span>
+                Online & Ready
+              </div>
+            </div>
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <button className="btn btn-secondary btn-sm" onClick={handleClearHistory} title="Clear Chat History">
-            <Trash2 size={14} /> Clear History
-          </button>
-          <span className="badge badge-primary">
-            <Sparkles size={12} /> AI Coach Pro
-          </span>
-        </div>
+        <button className="aicoach-action-btn" onClick={handleClear} aria-label="Clear Chat" style={{ opacity: currentTab === 'chat' ? 1 : 0, pointerEvents: currentTab === 'chat' ? 'auto' : 'none' }}>
+          <Trash2 size={18} />
+        </button>
       </div>
 
-      <div className="card chat-container glass-premium" style={{ padding: 0, overflow: 'hidden' }}>
-        {/* Messages */}
-        <div className="chat-messages" style={{ height: 350, overflowY: 'auto', padding: 'var(--space-5)' }}>
-          {messages.map(msg => (
-            <div key={msg.id} className={`chat-message ${msg.type}`} style={{ display: 'flex', gap: 12, marginBottom: 'var(--space-4)', justifyContent: msg.type === 'user' ? 'flex-end' : 'flex-start' }}>
-              {msg.type === 'ai' && (
-                <div className="chat-avatar ai" style={{ width: 32, height: 32, background: 'var(--gradient-primary)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
-                  <Bot size={16} />
+      <div style={{ display: 'flex', padding: '0 16px', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-primary)', gap: 16 }}>
+        <button 
+          onClick={() => setCurrentTab('chat')}
+          style={{ flex: 1, padding: '12px 0', background: 'none', border: 'none', borderBottom: currentTab === 'chat' ? '2px solid var(--brand-primary)' : '2px solid transparent', color: currentTab === 'chat' ? 'var(--text-primary)' : 'var(--text-tertiary)', fontWeight: 600, fontSize: 15, cursor: 'pointer', transition: '0.2s' }}>
+          Chat
+        </button>
+        <button 
+          onClick={() => setCurrentTab('timeline')}
+          style={{ flex: 1, padding: '12px 0', background: 'none', border: 'none', borderBottom: currentTab === 'timeline' ? '2px solid var(--brand-primary)' : '2px solid transparent', color: currentTab === 'timeline' ? 'var(--text-primary)' : 'var(--text-tertiary)', fontWeight: 600, fontSize: 15, cursor: 'pointer', transition: '0.2s' }}>
+          AI Timeline
+        </button>
+      </div>
+
+      {currentTab === 'chat' ? (
+        <>
+          {/* ── Chat Scroll Area ── */}
+          <div className="aicoach-chat-area">
+        <div className="aicoach-messages-list">
+          {messages.map((msg) => (
+            <div key={msg.id} className={`aicoach-message-wrapper ${msg.role}`}>
+              {msg.role === 'ai' && (
+                <div className="aicoach-msg-avatar">
+                  <Bot size={14} />
                 </div>
               )}
-              <div 
-                className="chat-bubble" 
-                dangerouslySetInnerHTML={{ __html: formatMessage(msg.text) }} 
-                style={{ 
-                  maxWidth: '75%', padding: '12px 16px', borderRadius: 'var(--radius-lg)', 
-                  fontSize: 'var(--text-sm)'
-                }}
-              />
-              {msg.type === 'user' && (
-                <div className="chat-avatar user-avatar" style={{ width: 32, height: 32, background: 'var(--bg-tertiary)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--brand-primary-light)' }}>
-                  <User size={16} />
-                </div>
-              )}
+              <div className="aicoach-bubble-container">
+                <div 
+                  className="aicoach-bubble" 
+                  dangerouslySetInnerHTML={{ __html: renderText(msg.text) }} 
+                />
+              </div>
             </div>
           ))}
 
           {isTyping && (
-            <div className="chat-message ai" style={{ display: 'flex', gap: 12, marginBottom: 'var(--space-4)' }}>
-              <div className="chat-avatar ai" style={{ width: 32, height: 32, background: 'var(--gradient-primary)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
-                <Bot size={16} />
+            <div className="aicoach-message-wrapper ai">
+              <div className="aicoach-msg-avatar">
+                <Bot size={14} />
               </div>
-              <div className="chat-bubble" style={{ padding: '12px 16px', borderRadius: 'var(--radius-lg)' }}>
-                <div className="chat-typing" style={{ display: 'flex', gap: 4 }}>
-                  <span className="loading-dots" style={{ width: 6, height: 6, background: 'var(--text-secondary)', borderRadius: '50%' }} />
-                  <span className="loading-dots" style={{ width: 6, height: 6, background: 'var(--text-secondary)', borderRadius: '50%' }} />
-                  <span className="loading-dots" style={{ width: 6, height: 6, background: 'var(--text-secondary)', borderRadius: '50%' }} />
+              <div className="aicoach-bubble-container">
+                <div className="aicoach-bubble">
+                  <div className="typing-indicator">
+                    <span className="typing-dot"></span>
+                    <span className="typing-dot"></span>
+                    <span className="typing-dot"></span>
+                  </div>
                 </div>
               </div>
             </div>
           )}
-          <div ref={messagesEndRef} />
-        </div>
 
-        {/* Prompt Category Tabs */}
-        <div style={{ display: 'flex', gap: 6, padding: '8px 16px', background: 'var(--bg-primary)', borderTop: '1px solid var(--border-primary)', overflowX: 'auto' }}>
-          {PROMPT_CATEGORIES.map(c => (
-            <button
-              key={c.category}
-              className={`tab ${activeCategory === c.category ? 'active' : ''}`}
-              onClick={() => setActiveCategory(c.category)}
-              style={{ fontSize: 11, padding: '4px 8px' }}
-            >
-              {c.category}
-            </button>
-          ))}
-        </div>
+          {/* ── Prompts Bar ── */}
+          {(messages.length === 1 || showCategories) && (
+            <div className="aicoach-prompts-container">
+              <div className="aicoach-category-tabs">
+                {CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.label}
+                    className={`aicoach-tab ${activeCategory === cat.label ? 'active' : ''}`}
+                    onClick={() => setActiveCategory(cat.label)}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+              <div className="aicoach-prompts-grid">
+                {activePrompts.map((prompt, idx) => (
+                  <button
+                    key={idx}
+                    className="aicoach-prompt-btn"
+                    onClick={() => handleSend(prompt)}
+                    disabled={isTyping}
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
-        {/* Quick Suggestions based on category */}
-        <div className="chat-suggestions" style={{ background: 'var(--bg-primary)', display: 'flex', gap: 8, padding: '0 16px 12px 16px', overflowX: 'auto' }}>
-          {activePrompts.map((suggestion, i) => (
-            <button
-              key={i}
-              className="chat-suggestion"
-              onClick={() => handleSend(suggestion)}
-              style={{ 
-                background: 'var(--bg-tertiary)', border: '1px solid var(--border-primary)', 
-                color: 'var(--text-secondary)', padding: '6px 12px', borderRadius: 'var(--radius-md)',
-                fontSize: 11, whiteSpace: 'nowrap', cursor: 'pointer'
-              }}
-            >
-              {suggestion}
-            </button>
-          ))}
-        </div>
-
-        {/* Chat Input Field with Mic */}
-        <div className="chat-input-area" style={{ display: 'flex', gap: 12, padding: '16px', background: 'var(--bg-secondary)', borderTop: '1px solid var(--border-primary)' }}>
-          <button
-            className={`btn ${isListening ? 'btn-danger timer-pulse' : 'btn-secondary'} btn-icon`}
-            onClick={handleVoiceInput}
-            title={isListening ? 'Listening...' : 'Use Voice Input'}
-            style={{ borderRadius: '50%', width: 42, height: 42, flexShrink: 0 }}
-          >
-            {isListening ? <MicOff size={16} /> : <Mic size={16} />}
-          </button>
-          
-          <input
-            className="input"
-            placeholder={isListening ? 'Listening... speak now.' : 'Ask about bulking, cutting, DOMS, meal prep, form...'}
-            value={input}
-            onChange={e => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            disabled={isTyping}
-            style={{ borderRadius: 'var(--radius-md)' }}
-          />
-          
-          <button
-            className="btn btn-primary btn-icon"
-            onClick={() => handleSend()}
-            disabled={!input.trim() || isTyping}
-            style={{ borderRadius: '50%', width: 42, height: 42, flexShrink: 0 }}
-          >
-            <Send size={16} />
-          </button>
+          <div ref={bottomRef} style={{ height: 1 }} />
         </div>
       </div>
+
+      {/* ── Floating Input Composer ── */}
+      <div className="aicoach-composer-wrapper">
+        <div className="aicoach-composer-inner">
+          <div className="aicoach-composer-left">
+            <button
+              className={`aicoach-icon-btn ${showCategories ? 'active' : ''}`}
+              onClick={() => setShowCategories(!showCategories)}
+              title="Toggle Prompts"
+              disabled={isTyping}
+            >
+              <Sparkles size={20} />
+            </button>
+          </div>
+
+          <textarea
+            ref={inputRef}
+            className="aicoach-textarea"
+            placeholder={isListening ? 'Listening...' : 'Message AI Coach...'}
+            value={input}
+            onChange={handleInput}
+            onKeyDown={handleKeyDown}
+            disabled={isTyping}
+            rows={1}
+          />
+
+          <div className="aicoach-composer-right">
+            {input.trim() ? (
+              <button
+                className="aicoach-icon-btn send-btn"
+                onClick={() => handleSend()}
+                disabled={isTyping}
+              >
+                <Send size={18} />
+              </button>
+            ) : (
+              <button
+                className={`aicoach-icon-btn ${isListening ? 'active' : ''}`}
+                onClick={toggleVoice}
+                disabled={isTyping}
+              >
+                {isListening ? <MicOff size={20} /> : <Mic size={20} />}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      </>
+      ) : (
+        /* ── AI Timeline ── */
+        <div style={{ flex: 1, overflowY: 'auto', padding: '24px 16px', background: 'var(--bg-primary)' }}>
+          {(!timelineEvents || timelineEvents.length === 0) ? (
+            <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-secondary)' }}>
+              <Clock size={48} style={{ margin: '0 auto 16px auto', opacity: 0.2 }} />
+              <p>No timeline events yet.</p>
+              <p style={{ fontSize: 13, opacity: 0.7, marginTop: 8 }}>Log a workout or update your weight to generate intelligent insights here.</p>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {timelineEvents.map((event, idx) => {
+                let Icon = Sparkles;
+                let bgColor = 'var(--bg-secondary)';
+                let iconColor = 'var(--text-primary)';
+                
+                if (event.type === 'PR' || event.title?.includes('Record')) {
+                  Icon = Trophy;
+                  bgColor = 'rgba(245, 158, 11, 0.1)';
+                  iconColor = 'var(--brand-warning)';
+                } else if (event.type === 'WARNING' || event.icon === 'Activity') {
+                  Icon = Activity;
+                  bgColor = 'rgba(239, 68, 68, 0.1)';
+                  iconColor = 'var(--brand-danger)';
+                } else if (event.icon === 'TrendingUp') {
+                  Icon = TrendingUp;
+                  bgColor = 'rgba(16, 185, 129, 0.1)';
+                  iconColor = 'var(--brand-success)';
+                } else if (event.icon === 'TrendingDown') {
+                  Icon = TrendingDown;
+                  bgColor = 'rgba(16, 185, 129, 0.1)';
+                  iconColor = 'var(--brand-success)';
+                } else if (event.icon === 'Flame') {
+                  Icon = Flame;
+                  bgColor = 'rgba(245, 158, 11, 0.1)';
+                  iconColor = 'var(--brand-warning)';
+                }
+
+                return (
+                  <div key={event.id || idx} style={{
+                    background: 'var(--bg-secondary)',
+                    borderRadius: 16,
+                    padding: 20,
+                    boxShadow: '0 4px 20px rgba(0,0,0,0.1)',
+                    border: '1px solid var(--border-primary)',
+                    position: 'relative',
+                    overflow: 'hidden'
+                  }}>
+                    <div style={{ position: 'absolute', top: 0, left: 0, bottom: 0, width: 4, background: iconColor }} />
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
+                      <div style={{ background: bgColor, color: iconColor, width: 48, height: 48, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                        <Icon size={24} />
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
+                          <h4 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{event.title}</h4>
+                          <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
+                            {(() => {
+                              const d = new Date(event.createdAt || event.date);
+                              return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+                            })()}
+                          </span>
+                        </div>
+                        <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                          {event.body}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

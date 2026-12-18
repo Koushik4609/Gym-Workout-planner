@@ -8,9 +8,12 @@
 /* Premium Header Stats */
 .settings-header-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--space-4);
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
   margin-top: var(--space-6);
+}
+@media (min-width: 640px) {
+  .settings-header-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 }
 
 .stat-card {
@@ -26,7 +29,7 @@
 .stat-card:hover {
   transform: translateY(-4px);
   background: var(--bg-card-hover);
-  box-shadow: 0 10px 30px -10px rgba(99, 102, 241, 0.3);
+  box-shadow: var(--shadow-md);
 }
 
 .stat-card::before {
@@ -36,7 +39,7 @@
   left: 0;
   width: 100%;
   height: 100%;
-  background: radial-gradient(circle at top right, rgba(99, 102, 241, 0.15), transparent 60%);
+  background: radial-gradient(circle at top right, rgba(255, 255, 255, 0.06), transparent 60%);
   opacity: 0;
   transition: opacity 0.3s ease;
   pointer-events: none;
@@ -116,17 +119,19 @@
   padding: 3px;
   cursor: pointer;
   position: relative;
-  transition: background-color 0.3s ease;
+  border: 1px solid var(--border-primary);
+  transition: background-color 0.3s ease, border-color 0.3s ease;
 }
 
 .custom-switch.on {
   background: var(--gradient-primary);
-  box-shadow: 0 0 10px rgba(94, 106, 210, 0.4);
+  border-color: transparent;
+  box-shadow: var(--shadow-sm);
 }
 
 .custom-switch.off {
   background: var(--bg-tertiary);
-  border: 1px solid var(--border-primary);
+  border-color: var(--border-primary);
 }
 
 .custom-switch-handle {
@@ -134,7 +139,11 @@
   height: 22px;
   background-color: white;
   border-radius: 50%;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+}
+
+.custom-switch.on .custom-switch-handle {
+  background-color: var(--brand-on-primary);
 }
 
 /* Sliders */
@@ -156,7 +165,7 @@
   border-radius: 50%;
   background: #fff;
   cursor: pointer;
-  box-shadow: 0 0 10px rgba(99, 102, 241, 0.5);
+  box-shadow: var(--shadow-sm);
   border: 2px solid var(--brand-primary);
   transition: transform 0.1s ease;
 }
@@ -165,12 +174,15 @@
   transform: scale(1.2);
 }
 
-/* Connected Apps Grid */
+/* Connected Apps Grid — single column on mobile */
 .apps-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: var(--space-4);
-  padding: var(--space-5);
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+  padding: 0;
+}
+@media (min-width: 480px) {
+  .apps-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); padding: var(--space-3); }
 }
 
 .app-integration-card {
@@ -220,23 +232,25 @@
   color: white;
 }
 
-/* Floating Action Bar */
+/* Floating Action Bar — above bottom nav with safe area */
 .floating-action-bar {
   position: fixed;
-  bottom: 30px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: calc(80px + max(env(safe-area-inset-bottom), 0px));
+  left: 16px;
+  right: 16px;
+  transform: none;
   background: var(--glass-bg);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
   border: 1px solid var(--glass-border);
-  padding: var(--space-3) var(--space-5);
-  border-radius: 999px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: 20px;
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.05);
-  z-index: 100;
+  justify-content: space-between;
+  gap: var(--space-3);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  z-index: 150;
 }
 
 /* Theme Preview Card */
@@ -281,7 +295,7 @@
   background: var(--surface-1);
 }
 
-/* Input Overrides */
+/* Input Overrides — always full width on mobile */
 .settings-input {
   background: var(--bg-input);
   border: 1px solid var(--border-primary);
@@ -291,13 +305,13 @@
   font-size: var(--text-sm);
   transition: all 0.2s ease;
   width: 100%;
-  max-width: 250px;
+  max-width: 100%;
 }
 
 .settings-input:focus {
   outline: none;
-  border-color: var(--brand-primary);
-  box-shadow: 0 0 0 2px rgba(94, 106, 210, 0.2);
+  border-color: var(--border-active);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.1);
 }
 
 .settings-select {

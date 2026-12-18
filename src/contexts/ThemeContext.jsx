@@ -2,18 +2,19 @@ import { createContext, useContext, useState, useEffect } from 'react';
 
 const ThemeContext = createContext();
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useTheme() {
   return useContext(ThemeContext);
 }
 
 export function ThemeProvider({ children }) {
   const [themeMode, setThemeMode] = useState(() => {
-    return localStorage.getItem('fitforge-theme-mode') || 'System Theme';
+    return localStorage.getItem('fitlife-theme-mode') || 'Dark Mode';
   });
 
   useEffect(() => {
     const applyTheme = (mode) => {
-      let actualTheme = mode;
+      let actualTheme;
       if (mode === 'System Theme') {
         actualTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       } else {
@@ -21,7 +22,7 @@ export function ThemeProvider({ children }) {
       }
       
       document.documentElement.setAttribute('data-theme', actualTheme);
-      localStorage.setItem('fitforge-theme-mode', mode);
+      localStorage.setItem('fitlife-theme-mode', mode);
     };
 
     applyTheme(themeMode);

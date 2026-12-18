@@ -1,339 +1,295 @@
-import React, { useState, useRef } from 'react';
-import { Upload, AlertCircle, CheckCircle, RefreshCw, BarChart2, ShieldAlert, Sparkles, Play } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Upload, AlertCircle, CheckCircle, RefreshCw, BarChart2, ShieldAlert, Sparkles } from 'lucide-react';
 import { analyzeFormAI } from '../services/aiService';
-
-const SAMPLE_FEEDBACK = {
-  squat: {
-    score: 87,
-    details: [
-      { name: 'Squat Depth', status: 'optimal', desc: 'Hip crease dropped below the top of the knee. Excellent depth reached.' },
-      { name: 'Knee Tracking', status: 'warning', desc: 'Slight knee caving (valgus collapse) detected on the concentric phase. Keep knees pressed out.' },
-      { name: 'Spine Posture', status: 'optimal', desc: 'Back angle remained neutral throughout the movement. No spinal rounding observed.' },
-      { name: 'Bar Path', status: 'optimal', desc: 'Linear path over the mid-foot preserved. Balanced center of gravity.' }
-    ],
-    tips: [
-      'Focus on pushing your knees outwards against an imaginary band as you drive back up.',
-      'Practice ankle mobility drills to improve forward knee travel if you feel upright chest restriction.',
-      'Maintain abdominal bracing (Valsalva maneuver) at the bottom to stabilize the trunk.'
-    ]
-  },
-  bench: {
-    score: 94,
-    details: [
-      { name: 'Elbow Position', status: 'optimal', desc: 'Elbows tucked at a 60-degree angle relative to torso. Safe shoulder alignment.' },
-      { name: 'Bar Touch Point', status: 'optimal', desc: 'Bar touched chest consistently around the sternum line. Optimal lever arm.' },
-      { name: 'Arch & Stability', status: 'optimal', desc: 'Shoulder blades retracted and feet driven firmly into the floor.' },
-      { name: 'Lockout Control', status: 'warning', desc: 'Slight imbalance detected during initial lock. Squeeze the bar tighter with your left hand.' }
-    ],
-    tips: [
-      'Keep your upper back actively squeezed into the bench throughout the entire set.',
-      'Incorporate single-arm dumbbell pressing to address minor lateral imbalances.'
-    ]
-  }
-};
 
 export default function FormAnalysis() {
   const [videoFile, setVideoFile] = useState(null);
   const [videoUrl, setVideoUrl] = useState('');
   const [exerciseType, setExerciseType] = useState('squat');
   const [analyzing, setAnalyzing] = useState(false);
+  const [loadingSample, setLoadingSample] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [analysisResult, setAnalysisResult] = useState(null);
   const [scanProgress, setScanProgress] = useState(0);
-  
+
   const fileInputRef = useRef(null);
   const videoRef = useRef(null);
+  const intervalRef = useRef(null);
+  const objectUrlRef = useRef('');
 
-  // Trigger file selection
-  function handleSelectFile() {
-    fileInputRef.current.click();
-  }
+  useEffect(() => {
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+    };
+  }, []);
 
-  // Handle uploaded video file
-  function handleFileChange(e) {
-    const file = e.target.files[0];
-    if (file) {
-      setVideoFile(file);
-      setVideoUrl(URL.createObjectURL(file));
-      setAnalysisResult(null);
+  function loadLocalVideo(file) {
+    if (!file || !file.type.startsWith('video/')) {
+      setErrorMsg('Please select a valid video file (MP4, MOV, WebM).');
+      return;
     }
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+    }
+    const url = URL.createObjectURL(file);
+    objectUrlRef.current = url;
+    setErrorMsg('');
+    setVideoFile(file);
+    setVideoUrl(url);
+    setAnalysisResult(null);
   }
 
-  // Run real multimodal joint-tracking scan via Gemini
+  function handleSelectFile() {
+    fileInputRef.current?.click();
+  }
+
+  function handleFileChange(e) {
+    const file = e.target.files?.[0];
+    if (file) loadLocalVideo(file);
+    e.target.value = '';
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file) loadLocalVideo(file);
+  }
+
   async function handleStartAnalysis() {
-    if (!videoUrl || !videoFile) return;
+    if (!videoUrl || !videoFile || analyzing || loadingSample) return;
     setAnalyzing(true);
+    setErrorMsg('');
     setAnalysisResult(null);
     setScanProgress(0);
+    videoRef.current?.play().catch(() => {});
 
-    // Play video
-    if (videoRef.current) {
-      videoRef.current.play();
-    }
-
-    // Tick scanner progress (fake progress bar while waiting for AI)
-    const interval = setInterval(() => {
-      setScanProgress(prev => {
-        if (prev >= 95) return 95; // Wait at 95% for AI to finish
-        return prev + 5;
-      });
-    }, 400);
+    intervalRef.current = setInterval(() => {
+      setScanProgress(prev => prev >= 95 ? 95 : prev + 5);
+    }, 350);
 
     try {
       const result = await analyzeFormAI(videoFile, exerciseType);
-      clearInterval(interval);
       setScanProgress(100);
       setAnalysisResult(result);
     } catch (error) {
       console.error(error);
-      clearInterval(interval);
-      alert("Failed to analyze form. Please try again.");
+      setErrorMsg(error?.message || 'Failed to analyze form. Please try another clip.');
     } finally {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
       setAnalyzing(false);
     }
   }
 
-  // Reset uploader
   function handleReset() {
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = '';
+    }
     setVideoFile(null);
     setVideoUrl('');
     setAnalysisResult(null);
     setScanProgress(0);
+    setErrorMsg('');
   }
 
-  // Choose a sample demo video (need a real file object for File API, so we fetch it)
   async function handleChooseSample(type) {
     setExerciseType(type);
-    const mockUrl = 'https://assets.mixkit.co/videos/preview/mixkit-man-performing-squats-with-a-barbell-in-the-gym-40505-large.mp4';
-    setVideoUrl(mockUrl);
+    setErrorMsg('');
     setAnalysisResult(null);
-    
-    // Fetch the sample video to create a File object for the AI
+    setLoadingSample(true);
+    const sampleUrl = 'https://assets.mixkit.co/videos/preview/mixkit-man-performing-squats-with-a-barbell-in-the-gym-40505-large.mp4';
     try {
-      const response = await fetch(mockUrl);
+      const response = await fetch(sampleUrl);
+      if (!response.ok) throw new Error('Sample video download failed.');
       const blob = await response.blob();
       const file = new File([blob], `${type}_demo_sample.mp4`, { type: 'video/mp4' });
-      setVideoFile(file);
+      loadLocalVideo(file);
     } catch (error) {
-      console.error("Failed to load sample video", error);
+      console.error('Failed to load sample video', error);
+      setErrorMsg('Could not load the sample clip. Please upload a local lift video instead.');
+    } finally {
+      setLoadingSample(false);
     }
   }
 
+  const flaggedIssue = analysisResult?.details?.find(d => d.status !== 'optimal');
+
   return (
-    <div className="animate-fadeIn page-transition">
-      <div className="section-header">
+    <div className="animate-fadeIn page-transition" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+      {/* ── Header ── */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
-          <h2>AI Form Analysis</h2>
-          <p>Upload a workout video to scan your posture, angles, and execution</p>
+          <h1 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: 'var(--text-2xl)', margin: 0 }}>AI Form Analysis</h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginTop: 4 }}>Scan your posture &amp; execution</p>
         </div>
-        <span className="badge badge-primary">
-          <Sparkles size={12} /> Real-Time Tracking
+        <span className="badge badge-primary" style={{ flexShrink: 0 }}>
+          <Sparkles size={11} /> AI
         </span>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 'var(--space-6)' }} className="active-workout-grid">
-        
-        {/* Left Side: Video container */}
-        <div>
-          {!videoUrl ? (
-            // Upload Drop Area
-            <div
-              className="card glass-premium"
-              style={{
-                border: '2px dashed var(--border-active)',
-                borderRadius: 'var(--radius-xl)',
-                height: 380,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                textAlign: 'center',
-                cursor: 'pointer'
-              }}
-              onClick={handleSelectFile}
-            >
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleFileChange}
-                accept="video/*"
-                style={{ display: 'none' }}
-              />
-              <div style={{ width: 64, height: 64, background: 'rgba(99,102,241,0.1)', color: 'var(--brand-primary-light)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyCenter: 'center', margin: '0 auto var(--space-4)', justifyContent: 'center' }}>
-                <Upload size={32} />
+      {errorMsg && (
+        <div style={{ padding: '10px 14px', borderRadius: 'var(--radius-md)', background: 'rgba(255,69,58,0.1)', border: '1px solid rgba(255,69,58,0.3)', color: '#fca5a5', fontSize: 13 }}>
+          {errorMsg}
+        </div>
+      )}
+
+      {/* ── Video Area ── */}
+      {!videoUrl ? (
+        <div
+          role="button"
+          tabIndex={0}
+          className="card glass-premium"
+          style={{
+            border: `2px dashed ${isDragging ? 'var(--brand-primary)' : 'var(--border-secondary)'}`,
+            background: isDragging ? 'var(--bg-card-hover)' : 'var(--glass-bg)',
+            borderRadius: 'var(--radius-xl)',
+            minHeight: 240, display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'center', textAlign: 'center',
+            cursor: 'pointer', padding: 'var(--space-6)', transition: 'border-color 0.2s, background 0.2s'
+          }}
+          onClick={handleSelectFile}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleSelectFile(); } }}
+          onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+        >
+          <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="video/*" style={{ display: 'none' }} />
+          <div style={{
+            width: 56, height: 56, background: 'var(--bg-tertiary)', color: 'var(--brand-primary)',
+            borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 'var(--space-4)',
+            border: '1px solid var(--border-primary)'
+          }}>
+            <Upload size={26} />
+          </div>
+          <h3 style={{ fontSize: 'var(--text-lg)', fontWeight: 700, marginBottom: 8 }}>Upload Lift Video</h3>
+          <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', lineHeight: 1.6, marginBottom: 16 }}>
+            Drag and drop your squat or bench press side-profile video (MP4/MOV).
+          </p>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={loadingSample} onClick={(e) => { e.stopPropagation(); handleChooseSample('squat'); }}>
+              {loadingSample ? 'Loading...' : 'Sample Squat'}
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={loadingSample} onClick={(e) => { e.stopPropagation(); handleChooseSample('bench'); }}>
+              {loadingSample ? 'Loading...' : 'Sample Bench'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          <div className="form-scanner-container" style={{ background: '#000' }}>
+            <video ref={videoRef} src={videoUrl} controls loop muted playsInline style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+
+            {analyzing && (
+              <div className="form-scanner-overlay">
+                <div className="form-scanner-line" />
+                <div style={{ position: 'absolute', bottom: 12, left: 12, background: 'rgba(0,0,0,0.75)', padding: '6px 12px', borderRadius: 'var(--radius-sm)', fontSize: 11, fontWeight: 700, color: '#ffffff' }}>
+                  SCANNING: {scanProgress}%
+                </div>
               </div>
-              <h3 style={{ fontSize: 'var(--text-lg)', fontWeight: 700, marginBottom: 8 }}>Upload Lift Video</h3>
-              <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', maxWidth: 300, margin: '0 auto 16px' }}>
-                Drag and drop your squat or bench press side-profile video here (MP4/MOV).
-              </p>
-              
-              <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
-                <button className="btn btn-secondary btn-sm" onClick={(e) => { e.stopPropagation(); handleChooseSample('squat'); }}>
-                  Sample Squat
-                </button>
-                <button className="btn btn-secondary btn-sm" onClick={(e) => { e.stopPropagation(); handleChooseSample('bench'); }}>
-                  Sample Bench
-                </button>
+            )}
+
+            {analysisResult && flaggedIssue && (
+              <div className="form-scanner-overlay">
+                <div style={{ position: 'absolute', top: 12, right: 12, background: 'rgba(239,68,68,0.9)', padding: '5px 10px', borderRadius: 'var(--radius-sm)', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4, color: 'white' }}>
+                  <AlertCircle size={12} /> {flaggedIssue.name.toUpperCase()}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <select className="input select" value={exerciseType} onChange={(e) => { setExerciseType(e.target.value); setAnalysisResult(null); }} style={{ width: '100%' }}>
+            <option value="squat">Exercise: Back Squat</option>
+            <option value="bench">Exercise: Bench Press</option>
+          </select>
+
+          <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
+            <button type="button" className="btn btn-primary" onClick={handleStartAnalysis} disabled={analyzing || loadingSample || !videoFile} style={{ flex: 1, minHeight: 48 }}>
+              {analyzing ? <><RefreshCw className="timer-pulse" size={16} /> Analyzing...</> : 'Analyze Form'}
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={handleReset} style={{ minHeight: 48 }}>Reset</button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Analysis Results ── */}
+      {analysisResult && (
+        <div className="animate-slideUp" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+          <div className="card glass-premium" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', padding: 'var(--space-4)' }}>
+            <div style={{
+              width: 64, height: 64, borderRadius: '50%', background: 'var(--gradient-primary)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              boxShadow: 'var(--shadow-glow-sm)', flexShrink: 0
+            }}>
+              <div style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 900, color: 'var(--brand-on-primary)' }}>
+                {analysisResult.score}
               </div>
             </div>
-          ) : (
-            // Video Player + Scanning Overlay
+            <div style={{ minWidth: 0 }}>
+              <h3 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, margin: '0 0 4px 0', fontSize: 16 }}>Form Score</h3>
+              <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', margin: 0, lineHeight: 1.4 }}>
+                {analysisResult.score >= 90 ? 'Elite level mechanics.' : 'Solid foundation. Address flagged cues below.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="card glass-premium" style={{ padding: 'var(--space-4)' }}>
+            <h4 style={{ fontFamily: 'var(--font-display)', fontWeight: 700, marginBottom: 'var(--space-4)', display: 'flex', alignItems: 'center', gap: 6, fontSize: 14 }}>
+              <BarChart2 size={14} /> Technical Breakdown
+            </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-              <div className="form-scanner-container">
-                <video
-                  ref={videoRef}
-                  src={videoUrl}
-                  loop
-                  muted
-                  playsInline
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                />
-                
-                {/* Scanner Overlay */}
-                {analyzing && (
-                  <div className="form-scanner-overlay">
-                    <div className="form-scanner-line" />
-                    
-                    {/* Pulsing Joint Nodes simulating computer vision */}
-                    <div className="form-joint-node" style={{ top: '35%', left: '52%' }} /> {/* Shoulder */}
-                    <div className="form-joint-node" style={{ top: '55%', left: '46%' }} /> {/* Hip */}
-                    <div className="form-joint-node error" style={{ top: '70%', left: '50%' }} /> {/* Knee (Warning) */}
-                    <div className="form-joint-node" style={{ top: '90%', left: '44%' }} /> {/* Ankle */}
-                    <div className="form-joint-node" style={{ top: '48%', left: '60%' }} /> {/* Elbow */}
-                    <div className="form-joint-node" style={{ top: '58%', left: '62%' }} /> {/* Hand */}
-
-                    {/* Joint connection vectors */}
-                    <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
-                      {/* Spine */}
-                      <line x1="52%" y1="35%" x2="46%" y2="55%" stroke="#22d3ee" strokeWidth="2.5" />
-                      {/* Thigh (Warning) */}
-                      <line x1="46%" y1="55%" x2="50%" y2="70%" stroke="#ef4444" strokeWidth="2.5" />
-                      {/* Shin */}
-                      <line x1="50%" y1="70%" x2="44%" y2="90%" stroke="#22d3ee" strokeWidth="2.5" />
-                      {/* Arm */}
-                      <line x1="52%" y1="35%" x2="60%" y2="48%" stroke="#22d3ee" strokeWidth="2.5" />
-                      <line x1="60%" y1="48%" x2="62%" y2="58%" stroke="#22d3ee" strokeWidth="2.5" />
-                    </svg>
-
-                    <div style={{ position: 'absolute', bottom: 12, left: 12, background: 'rgba(0,0,0,0.7)', padding: '6px 12px', borderRadius: 'var(--radius-sm)', fontSize: 11, fontWeight: 700, color: '#22d3ee' }}>
-                      SCANNING JOINT ANGLES: {scanProgress}%
+              {(analysisResult.details || []).map((det, i) => {
+                const statusColor = det.status === 'optimal'
+                  ? 'var(--brand-success)'
+                  : det.status === 'warning'
+                    ? 'var(--brand-warning)'
+                    : 'var(--brand-danger)';
+                return (
+                  <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                    {det.status === 'optimal' ? (
+                      <CheckCircle size={15} style={{ color: statusColor, marginTop: 2, flexShrink: 0 }} />
+                    ) : (
+                      <ShieldAlert size={15} style={{ color: statusColor, marginTop: 2, flexShrink: 0 }} />
+                    )}
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: det.status === 'optimal' ? 'var(--text-primary)' : statusColor }}>{det.name}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>{det.desc}</div>
                     </div>
                   </div>
-                )}
-
-                {/* Static joint marker drawing once result is visible */}
-                {analysisResult && (
-                  <div className="form-scanner-overlay">
-                    <div className="form-joint-node" style={{ top: '35%', left: '52%' }} />
-                    <div className="form-joint-node" style={{ top: '55%', left: '46%' }} />
-                    <div className="form-joint-node error" style={{ top: '70%', left: '50%' }} />
-                    <div className="form-joint-node" style={{ top: '90%', left: '44%' }} />
-                    
-                    <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
-                      <line x1="52%" y1="35%" x2="46%" y2="55%" stroke="#22d3ee" strokeWidth="2.5" />
-                      <line x1="46%" y1="55%" x2="50%" y2="70%" stroke="#ef4444" strokeWidth="2.5" />
-                      <line x1="50%" y1="70%" x2="44%" y2="90%" stroke="#22d3ee" strokeWidth="2.5" />
-                    </svg>
-
-                    <div style={{ position: 'absolute', top: 12, right: 12, background: 'rgba(239,68,68,0.85)', padding: '4px 10px', borderRadius: 'var(--radius-sm)', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <AlertCircle size={12} /> KNEE CAVING WARNING
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Controls */}
-              <div style={{ display: 'flex', gap: 12 }} className="no-print">
-                <div className="input-group" style={{ flex: 1 }}>
-                  <select className="input select" value={exerciseType} onChange={(e) => { setExerciseType(e.target.value); setAnalysisResult(null); }}>
-                    <option value="squat">Exercise: Back Squat</option>
-                    <option value="bench">Exercise: Bench Press</option>
-                  </select>
-                </div>
-                
-                <button className="btn btn-primary" onClick={handleStartAnalysis} disabled={analyzing} style={{ minWidth: 160 }}>
-                  {analyzing ? <><RefreshCw className="timer-pulse" size={16} /> Analyzing...</> : 'Analyze Form'}
-                </button>
-                <button className="btn btn-secondary" onClick={handleReset}>
-                  Reset
-                </button>
-              </div>
+                );
+              })}
             </div>
-          )}
+          </div>
+
+          <div className="card glass-premium" style={{ padding: 'var(--space-4)' }}>
+            <h4 style={{ fontFamily: 'var(--font-display)', fontWeight: 700, marginBottom: 'var(--space-3)', fontSize: 14 }}>Coaching Cues</h4>
+            <ul style={{ paddingLeft: 'var(--space-4)', fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 1.7 }}>
+              {(analysisResult.tips || []).map((tip, i) => (
+                <li key={i} style={{ marginBottom: 8 }}>{tip}</li>
+              ))}
+            </ul>
+          </div>
         </div>
+      )}
 
-        {/* Right Side: Scorecard & Recommendations */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
-          {analysisResult ? (
-            // Full feedback report
-            <div className="animate-slideUp" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-              
-              {/* Score Display Card */}
-              <div className="card glass-premium" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', padding: 'var(--space-5)' }}>
-                <div style={{
-                  width: 80, height: 80, borderRadius: '50%',
-                  background: 'var(--gradient-primary)', display: 'flex',
-                  alignItems: 'center', justifyContent: 'center',
-                  boxShadow: 'var(--shadow-glow-sm)', flexShrink: 0
-                }}>
-                  <div style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)', fontWeight: 900, color: 'white' }}>
-                    {analysisResult.score}
-                  </div>
-                </div>
-                <div>
-                  <h3 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, margin: '0 0 4px 0' }}>Form Score Card</h3>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>
-                    {analysisResult.score >= 90 ? '💪 Elite level mechanics. Small optimizations possible.' : '🏋️ solid foundation. Address highlighted warnings to prevent injury.'}
-                  </p>
-                </div>
-              </div>
-
-              {/* Posture Scorecard Checklist */}
-              <div className="card glass-premium">
-                <h4 style={{ fontFamily: 'var(--font-display)', fontWeight: 700, marginBottom: 'var(--space-4)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <BarChart2 size={16} /> Technical Breakdown
-                </h4>
-                
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-                  {analysisResult.details.map((det, i) => (
-                    <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                      {det.status === 'optimal' ? (
-                        <CheckCircle size={16} style={{ color: 'var(--brand-success)', marginTop: 2, flexShrink: 0 }} />
-                      ) : (
-                        <ShieldAlert size={16} style={{ color: 'var(--brand-danger)', marginTop: 2, flexShrink: 0 }} />
-                      )}
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: det.status === 'optimal' ? 'var(--text-primary)' : 'var(--brand-danger)' }}>{det.name}</div>
-                        <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{det.desc}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Actionable Recommendations */}
-              <div className="card glass-premium">
-                <h4 style={{ fontFamily: 'var(--font-display)', fontWeight: 700, marginBottom: 'var(--space-3)' }}>AI Suggestions</h4>
-                <ul style={{ paddingLeft: 'var(--space-4)', fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
-                  {analysisResult.tips.map((tip, i) => (
-                    <li key={i} style={{ marginBottom: 8 }}>{tip}</li>
-                  ))}
-                </ul>
-              </div>
-
-            </div>
-          ) : (
-            // Empty / Waiting state
-            <div className="card glass-premium" style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-8)', textAlign: 'center', minHeight: 300 }}>
-              <div style={{ fontSize: 48, marginBottom: 12 }}>🧠</div>
-              <h3 style={{ fontSize: 'var(--text-lg)', fontWeight: 700, marginBottom: 8 }}>Waiting for Video</h3>
-              <p style={{ color: 'var(--text-tertiary)', fontSize: 'var(--text-sm)', maxWidth: 260 }}>
-                Once you select or upload a video clip, click "Analyze Form" to process your lift execution feedback.
-              </p>
-            </div>
-          )}
+      {/* ── Waiting State ── */}
+      {!analysisResult && videoUrl && !analyzing && (
+        <div className="card glass-premium" style={{ padding: 'var(--space-6)', textAlign: 'center' }}>
+          <h3 style={{ fontSize: 'var(--text-lg)', fontWeight: 700, marginBottom: 8 }}>Ready to Analyze</h3>
+          <p style={{ color: 'var(--text-tertiary)', fontSize: 'var(--text-sm)' }}>
+            Click &ldquo;Analyze Form&rdquo; to process your lift execution.
+          </p>
         </div>
-
-      </div>
+      )}
     </div>
   );
 }

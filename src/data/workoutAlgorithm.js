@@ -1,105 +1,7 @@
 // AI Workout Generation Algorithm
 import { exercises } from './exercises';
 
-// Muscle group split templates based on days per week
-const SPLIT_TEMPLATES = {
-  3: {
-    'Muscle Gain': [
-      { day: 'Monday', focus: ['Chest', 'Triceps'], label: 'Chest & Triceps' },
-      { day: 'Wednesday', focus: ['Back', 'Biceps'], label: 'Back & Biceps' },
-      { day: 'Friday', focus: ['Legs', 'Shoulders', 'Abs'], label: 'Legs, Shoulders & Abs' }
-    ],
-    'Fat Loss': [
-      { day: 'Monday', focus: ['Chest', 'Back', 'Abs'], label: 'Upper Body + Core' },
-      { day: 'Wednesday', focus: ['Legs', 'Shoulders'], label: 'Lower Body + Shoulders' },
-      { day: 'Friday', focus: ['Biceps', 'Triceps', 'Abs'], label: 'Arms & Core' }
-    ],
-    'Strength': [
-      { day: 'Monday', focus: ['Chest', 'Triceps'], label: 'Push Day' },
-      { day: 'Wednesday', focus: ['Back', 'Biceps'], label: 'Pull Day' },
-      { day: 'Friday', focus: ['Legs', 'Abs'], label: 'Legs & Core' }
-    ],
-    'Endurance': [
-      { day: 'Monday', focus: ['Chest', 'Back'], label: 'Upper Push/Pull' },
-      { day: 'Wednesday', focus: ['Legs', 'Abs'], label: 'Lower Body & Core' },
-      { day: 'Friday', focus: ['Shoulders', 'Biceps', 'Triceps'], label: 'Shoulders & Arms' }
-    ],
-    'General Fitness': [
-      { day: 'Monday', focus: ['Chest', 'Back'], label: 'Upper Body' },
-      { day: 'Wednesday', focus: ['Legs', 'Abs'], label: 'Lower Body & Core' },
-      { day: 'Friday', focus: ['Shoulders', 'Biceps', 'Triceps'], label: 'Shoulders & Arms' }
-    ]
-  },
-  4: {
-    'Muscle Gain': [
-      { day: 'Monday', focus: ['Chest', 'Triceps'], label: 'Chest & Triceps' },
-      { day: 'Tuesday', focus: ['Back', 'Biceps'], label: 'Back & Biceps' },
-      { day: 'Thursday', focus: ['Legs', 'Abs'], label: 'Legs & Core' },
-      { day: 'Friday', focus: ['Shoulders', 'Abs'], label: 'Shoulders & Core' }
-    ],
-    'Fat Loss': [
-      { day: 'Monday', focus: ['Chest', 'Back'], label: 'Upper Push/Pull' },
-      { day: 'Tuesday', focus: ['Legs', 'Abs'], label: 'Lower Body & Core' },
-      { day: 'Thursday', focus: ['Shoulders', 'Biceps', 'Triceps'], label: 'Shoulders & Arms' },
-      { day: 'Friday', focus: ['Legs', 'Abs'], label: 'Lower Body & Core' }
-    ],
-    'Strength': [
-      { day: 'Monday', focus: ['Chest', 'Shoulders'], label: 'Push Heavy' },
-      { day: 'Tuesday', focus: ['Back', 'Biceps'], label: 'Pull Heavy' },
-      { day: 'Thursday', focus: ['Legs'], label: 'Legs Heavy' },
-      { day: 'Friday', focus: ['Shoulders', 'Triceps', 'Abs'], label: 'Accessories' }
-    ],
-    'Endurance': [
-      { day: 'Monday', focus: ['Chest', 'Back'], label: 'Upper Circuit' },
-      { day: 'Tuesday', focus: ['Legs', 'Abs'], label: 'Lower Circuit' },
-      { day: 'Thursday', focus: ['Shoulders', 'Biceps', 'Triceps'], label: 'Arms Circuit' },
-      { day: 'Friday', focus: ['Chest', 'Back', 'Legs'], label: 'Full Body' }
-    ],
-    'General Fitness': [
-      { day: 'Monday', focus: ['Chest', 'Triceps'], label: 'Chest & Triceps' },
-      { day: 'Tuesday', focus: ['Back', 'Biceps'], label: 'Back & Biceps' },
-      { day: 'Thursday', focus: ['Legs', 'Abs'], label: 'Legs & Core' },
-      { day: 'Friday', focus: ['Shoulders', 'Abs'], label: 'Shoulders & Core' }
-    ]
-  },
-  5: {
-    'Muscle Gain': [
-      { day: 'Monday', focus: ['Chest'], label: 'Chest Day' },
-      { day: 'Tuesday', focus: ['Back'], label: 'Back Day' },
-      { day: 'Wednesday', focus: ['Shoulders', 'Abs'], label: 'Shoulders & Core' },
-      { day: 'Thursday', focus: ['Legs'], label: 'Leg Day' },
-      { day: 'Friday', focus: ['Biceps', 'Triceps'], label: 'Arms Day' }
-    ],
-    'Fat Loss': [
-      { day: 'Monday', focus: ['Chest', 'Triceps'], label: 'Push Day' },
-      { day: 'Tuesday', focus: ['Back', 'Biceps'], label: 'Pull Day' },
-      { day: 'Wednesday', focus: ['Legs'], label: 'Leg Day' },
-      { day: 'Thursday', focus: ['Shoulders', 'Abs'], label: 'Shoulders & Core' },
-      { day: 'Friday', focus: ['Chest', 'Back', 'Abs'], label: 'Full Upper & Core' }
-    ],
-    'Strength': [
-      { day: 'Monday', focus: ['Chest'], label: 'Bench Day' },
-      { day: 'Tuesday', focus: ['Back'], label: 'Deadlift Day' },
-      { day: 'Wednesday', focus: ['Shoulders'], label: 'Press Day' },
-      { day: 'Thursday', focus: ['Legs'], label: 'Squat Day' },
-      { day: 'Friday', focus: ['Biceps', 'Triceps', 'Abs'], label: 'Accessories' }
-    ],
-    'Endurance': [
-      { day: 'Monday', focus: ['Chest', 'Back'], label: 'Upper Push/Pull' },
-      { day: 'Tuesday', focus: ['Legs'], label: 'Leg Endurance' },
-      { day: 'Wednesday', focus: ['Shoulders', 'Abs'], label: 'Shoulders & Core' },
-      { day: 'Thursday', focus: ['Chest', 'Back'], label: 'Upper Circuit' },
-      { day: 'Friday', focus: ['Legs', 'Abs'], label: 'Lower Circuit' }
-    ],
-    'General Fitness': [
-      { day: 'Monday', focus: ['Chest', 'Triceps'], label: 'Push Day' },
-      { day: 'Tuesday', focus: ['Back', 'Biceps'], label: 'Pull Day' },
-      { day: 'Wednesday', focus: ['Legs'], label: 'Leg Day' },
-      { day: 'Thursday', focus: ['Shoulders', 'Abs'], label: 'Shoulders & Core' },
-      { day: 'Friday', focus: ['Biceps', 'Triceps', 'Abs'], label: 'Arms & Core' }
-    ]
-  }
-};
+// Muscle group split templates by split type and training days per week
 const SPLIT_BY_TYPE = {
   'PPL': {
     3: [
@@ -263,7 +165,7 @@ export function generateWorkoutPlan(profile) {
   const days = Math.min(Math.max(daysPerWeek, 3), 6);
   
   // Select active split template list
-  let template = null;
+  let template;
   if (splitType && SPLIT_BY_TYPE[splitType]) {
     template = SPLIT_BY_TYPE[splitType][days] || SPLIT_BY_TYPE[splitType][4];
   } else {

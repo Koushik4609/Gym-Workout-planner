@@ -1,21 +1,27 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import {
   User, Shield, Bell, Zap, Palette, Link as LinkIcon, Download,
   Monitor, Activity, Goal,
-  Clock, Heart, AlertTriangle, CheckCircle, RefreshCw, Save
+  Clock, Heart, AlertTriangle, CheckCircle, RefreshCw, Loader
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
 import { useTheme } from '../contexts/ThemeContext';
+import { deleteAllUserData } from '../services/firestoreService';
+import { SlidingTabs } from '../components/MotionPrimitives';
 import './Settings.css';
 
-// Reusable Animated Switch Component
-const CustomSwitch = ({ isOn, onToggle }) => (
-  <motion.div
+/* ── Accessible Animated Switch ── */
+const CustomSwitch = ({ isOn, onToggle, label }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={!!isOn}
+    aria-label={label || 'Toggle setting'}
     className={`custom-switch ${isOn ? 'on' : 'off'}`}
     onClick={onToggle}
-    layout
   >
     <motion.div
       className="custom-switch-handle"
@@ -23,32 +29,71 @@ const CustomSwitch = ({ isOn, onToggle }) => (
       transition={{ type: 'spring', stiffness: 700, damping: 30 }}
       style={{ marginLeft: isOn ? '20px' : '0px' }}
     />
-  </motion.div>
+  </button>
 );
 
+function SettingsRow({ title, desc, children, dangerous = false }) {
+  return (
+    <div style={{
+      padding: 'var(--space-4)',
+      borderBottom: '1px solid var(--border-primary)',
+      transition: 'background 0.2s'
+    }}>
+      <div style={{ marginBottom: children ? 10 : 0 }}>
+        <div style={{ fontWeight: 600, fontSize: 14, color: dangerous ? 'var(--brand-danger)' : 'var(--text-primary)' }}>{title}</div>
+        {desc && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, lineHeight: 1.4 }}>{desc}</div>}
+      </div>
+      {children && <div style={{ marginTop: 4 }}>{children}</div>}
+    </div>
+  );
+}
+
+function SwitchRow({ title, desc, isOn, onToggle }) {
+  return (
+    <div style={{
+      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+      padding: 'var(--space-4)', borderBottom: '1px solid var(--border-primary)'
+    }}>
+      <div style={{ flex: 1, paddingRight: 16 }}>
+        <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text-primary)' }}>{title}</div>
+        {desc && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, lineHeight: 1.4 }}>{desc}</div>}
+      </div>
+      <CustomSwitch isOn={isOn} onToggle={onToggle} label={title} />
+    </div>
+  );
+}
+
 export default function Settings() {
-  const { currentUser, logout } = useAuth();
-  const { profile, updateProfile, clearWorkouts, factoryReset } = useData();
+  const navigate = useNavigate();
+  const { currentUser, resetPassword, deleteUserAccount } = useAuth();
+  const { profile, updateProfile, clearWorkouts, factoryReset, workouts } = useData();
   const { themeMode, setThemeMode } = useTheme();
 
-  const [hasChanges, setHasChanges] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
   const [showDangerModal, setShowDangerModal] = useState(false);
   const [dangerAction, setDangerAction] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [activeTab, setActiveTab] = useState('Account');
+  const [draftOverrides, setDraftOverrides] = useState({});
+  const [statusNotice, setStatusNotice] = useState('');
 
-  // Settings State
-  const [settings, setSettings] = useState({
-    // Account
-    name: profile?.name || currentUser?.displayName || 'Alex Fitness',
-    email: profile?.email || currentUser?.email || 'alex@example.com',
-    // AI Personalization
+  useEffect(() => {
+    if (!showDangerModal) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !isDeleting) setShowDangerModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showDangerModal, isDeleting]);
+
+  const baseSettings = {
+    name: profile?.name || currentUser?.displayName || 'Athlete',
+    email: profile?.email || currentUser?.email || '',
     aiPersonality: profile?.aiPersonality || 'Motivational',
     workoutDifficulty: profile?.workoutDifficulty || 'Intermediate',
-    workoutDuration: profile?.workoutDuration || 45,
-    daysPerWeek: profile?.daysPerWeek || 4,
-    recoverySensitivity: profile?.recoverySensitivity || 50,
-    aiStrength: profile?.aiStrength || 80,
-    // Notifications
+    workoutDuration: Number(profile?.workoutDuration) || 45,
+    daysPerWeek: profile?.daysPerWeek || profile?.workoutDays || 4,
+    recoverySensitivity: profile?.recoverySensitivity ?? 50,
+    aiStrength: profile?.aiStrength ?? 80,
     notifWorkoutReminders: profile?.notifWorkoutReminders ?? true,
     notifDailyTips: profile?.notifDailyTips ?? true,
     notifNutrition: profile?.notifNutrition ?? false,
@@ -57,76 +102,163 @@ export default function Settings() {
     notifEmail: profile?.notifEmail ?? false,
     notifPush: profile?.notifPush ?? true,
     notifWeeklySummary: profile?.notifWeeklySummary ?? true,
-    // Appearance
-    theme: themeMode || 'System Theme',
-    accentColor: profile?.accentColor || '#6366F1',
+    theme: themeMode || 'Dark Mode',
+    accentColor: (profile?.accentTheme === 'v2' && profile?.accentColor) ? profile.accentColor : '#FFFFFF',
     compactLayout: profile?.compactLayout || false,
     reducedMotion: profile?.reducedMotion || false,
-    // Privacy
     twoFactorAuth: profile?.twoFactorAuth ?? true,
-    // Preferences
     weightUnit: profile?.weightUnit || 'Kg',
     heightUnit: profile?.heightUnit || 'Cm',
-    waterGoal: profile?.waterGoal || 3,
+    waterGoal: profile?.waterGoal || profile?.waterIntake || 3,
     calorieGoal: profile?.calorieGoal || 2500,
-    // Connected Apps
     appGoogleFit: profile?.appGoogleFit ?? true,
     appAppleHealth: profile?.appAppleHealth ?? false,
     appFitbit: profile?.appFitbit ?? false,
     appGarmin: profile?.appGarmin ?? true,
     appStrava: profile?.appStrava ?? false
-  });
+  };
 
-  // Sync back from context if needed on reload
-  useEffect(() => {
-    if (profile) {
-      setSettings(prev => ({
-        ...prev,
-        ...profile,
-        theme: themeMode || prev.theme
-      }));
-    }
-  }, [profile, themeMode]);
+  const settings = { ...baseSettings, ...draftOverrides };
 
   const updateSetting = (key, value) => {
-    setSettings(prev => ({ ...prev, [key]: value }));
-    setHasChanges(true);
-  };
-
-  const handleSave = () => {
-    setIsSaving(true);
-    
-    // Save to DataContext
-    updateProfile(settings);
-    
-    // Save theme to ThemeContext
-    if (settings.theme !== themeMode) {
-      setThemeMode(settings.theme);
+    setDraftOverrides(prev => ({ ...prev, [key]: value }));
+    updateProfile({ [key]: value }).catch(() => {});
+    if (key === 'theme') {
+      setThemeMode(value);
     }
-    
-    setTimeout(() => {
-      setIsSaving(false);
-      setHasChanges(false);
-    }, 800);
   };
 
-  const triggerDangerAction = (action) => {
-    setDangerAction(action);
-    setShowDangerModal(true);
+  const commitDraftField = (key, transform) => {
+    if (draftOverrides[key] === undefined) return;
+    const finalVal = transform ? transform(draftOverrides[key]) : draftOverrides[key];
+    setDraftOverrides(prev => ({ ...prev, [key]: finalVal }));
+    updateProfile({ [key]: finalVal }).catch(() => {});
   };
 
-  const confirmDangerAction = () => {
-    setShowDangerModal(false);
+  const triggerDangerAction = (action) => { setDangerAction(action); setShowDangerModal(true); };
+
+  const confirmDangerAction = async () => {
     if (dangerAction === 'Delete Account') {
-      logout();
-      // In a real app you would also delete user records from DB and Auth.
-      alert('Account signed out / deleted locally.');
+      if (currentUser?.metadata?.lastSignInTime) {
+        const lastSignIn = new Date(currentUser.metadata.lastSignInTime).getTime();
+        const diffMinutes = (Date.now() - lastSignIn) / (1000 * 60);
+        if (diffMinutes > 5) {
+          setStatusNotice('For security, please sign out and sign back in before deleting your account.');
+          setShowDangerModal(false);
+          return;
+        }
+      }
+
+      setIsDeleting(true);
+      try {
+        await deleteAllUserData(currentUser.uid);
+        localStorage.clear();
+        sessionStorage.clear();
+        await deleteUserAccount();
+        setIsDeleting(false);
+        setShowDangerModal(false);
+        navigate('/login', { replace: true });
+      } catch (error) {
+        setIsDeleting(false);
+        setShowDangerModal(false);
+        setStatusNotice('Error deleting account: ' + error.message);
+        console.error('Account deletion failed:', error);
+      }
     } else if (dangerAction === 'Clear Workout Data') {
-      clearWorkouts();
-      alert('Workout data cleared.');
+      setIsDeleting(true);
+      try {
+        await clearWorkouts();
+        setShowDangerModal(false);
+        setStatusNotice('Workout history cleared.');
+      } catch {
+        setStatusNotice('Failed to clear workout history.');
+      } finally {
+        setIsDeleting(false);
+      }
     } else if (dangerAction === 'Factory Reset') {
-      factoryReset();
-      window.location.reload();
+      setIsDeleting(true);
+      try {
+        await factoryReset();
+        setShowDangerModal(false);
+        setStatusNotice('Profile and logs reset to defaults.');
+      } catch {
+        setStatusNotice('Failed to reset profile.');
+      } finally {
+        setIsDeleting(false);
+      }
+    }
+  };
+
+  const handleChangePassword = async () => {
+    const targetEmail = currentUser?.email || settings.email;
+    if (!targetEmail) {
+      setStatusNotice('No account email found.');
+      return;
+    }
+    try {
+      await resetPassword(targetEmail);
+      setStatusNotice(`Password reset link sent to ${targetEmail}.`);
+    } catch {
+      setStatusNotice('Failed to send reset email.');
+    }
+  };
+
+  const handleManageSubscription = () => {
+    setStatusNotice('FitLife Pro membership is active on this account.');
+  };
+
+  const handleViewDevices = () => {
+    setStatusNotice('Current session is active on this device.');
+  };
+
+  const handleExportData = () => {
+    if (!workouts || workouts.length === 0) {
+      setStatusNotice('No workout data to export.');
+      return;
+    }
+
+    let csvString = 'Date,Workout Name,Duration (min),Total Volume\n';
+    workouts.forEach(workout => {
+      const rawDate = workout.createdAt || workout.date || workout.timestamp;
+      const date = rawDate ? new Date(rawDate).toLocaleDateString() : 'Unknown';
+      const name = workout.name ? `"${String(workout.name).replace(/"/g, '""')}"` : 'Workout';
+      const duration = workout.durationMinutes ?? workout.duration ?? 0;
+      const volume = workout.volumeLifted ?? workout.totalVolume ?? 0;
+      csvString += `${date},${name},${duration},${volume}\n`;
+    });
+
+    const csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvString);
+    const link = document.createElement('a');
+    link.setAttribute('href', csvContent);
+    link.setAttribute('download', 'fitlife_workout_history.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setStatusNotice('Workout history exported as CSV.');
+  };
+
+  const handleClearCache = () => {
+    localStorage.removeItem('aicoach-messages-v3');
+    localStorage.removeItem('aicoach-messages-v2');
+    setStatusNotice('Local app cache cleared successfully.');
+  };
+
+  const handleResetAI = () => {
+    if (window.confirm("Reset your AI Coach preferences (personality, difficulty, sensitivity, and strength) to defaults?")) {
+      setDraftOverrides(prev => ({
+        ...prev,
+        aiPersonality: 'Motivational',
+        workoutDifficulty: 'Intermediate',
+        recoverySensitivity: 50,
+        aiStrength: 80
+      }));
+      updateProfile({
+        aiPersonality: 'Motivational',
+        workoutDifficulty: 'Intermediate',
+        recoverySensitivity: 50,
+        aiStrength: 80
+      }).catch(() => {});
+      setStatusNotice('AI Coach preferences reset to defaults.');
     }
   };
 
@@ -134,462 +266,408 @@ export default function Settings() {
     { id: 'appGoogleFit', name: 'Google Fit', color: '#EA4335', icon: Activity },
     { id: 'appAppleHealth', name: 'Apple Health', color: '#FF2D55', icon: Heart },
     { id: 'appFitbit', name: 'Fitbit', color: '#00B0B9', icon: Activity },
-    { id: 'appGarmin', name: 'Garmin', color: '#000000', icon: Clock },
+    { id: 'appGarmin', name: 'Garmin', color: '#6366F1', icon: Clock },
     { id: 'appStrava', name: 'Strava', color: '#FC4C02', icon: Activity }
   ];
 
+  const sectionCard = {
+    background: 'var(--glass-bg)',
+    backdropFilter: 'blur(20px)',
+    WebkitBackdropFilter: 'blur(20px)',
+    border: '1px solid var(--glass-border)',
+    borderRadius: 24,
+    overflow: 'hidden',
+    boxShadow: 'var(--shadow-sm)',
+    marginBottom: 'var(--space-4)',
+  };
+
+  const sectionTitle = {
+    fontFamily: 'var(--font-display)',
+    fontSize: 'var(--text-lg)',
+    fontWeight: 700,
+    marginBottom: 'var(--space-3)',
+    display: 'flex', alignItems: 'center', gap: 8
+  };
+
   return (
-    <div className="page-transition animate-fadeIn settings-container">
-      
-      <div style={{ marginBottom: 'var(--space-8)' }}>
-        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-4xl)', fontWeight: 800, marginBottom: 'var(--space-2)' }}>
-          Settings
-        </h1>
-        <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-lg)' }}>
-          Manage your account, AI preferences, and app configurations.
+    <div className="page-transition animate-fadeIn" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', paddingBottom: 120 }}>
+      {/* ── Page Title ── */}
+      <div style={{ marginBottom: 'var(--space-4)' }}>
+        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 800, margin: 0 }}>Settings</h1>
+        <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginTop: 4 }}>
+          Account, AI preferences &amp; app settings
         </p>
-
-        {/* Profile Stats Header */}
-        <div className="settings-header-grid">
-          <div className="stat-card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginBottom: 'var(--space-2)' }}>
-              <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--gradient-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: 20 }}>
-                {settings.name?.charAt(0) || 'A'}
-              </div>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 'var(--text-lg)' }}>{settings.name}</div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>{settings.email}</div>
-              </div>
-            </div>
-            <span className="badge" style={{ background: 'var(--gradient-accent)', color: 'white', marginTop: 'var(--space-2)', display: 'inline-block' }}>Pro Member</span>
-          </div>
-
-          <div className="stat-card">
-            <div style={{ color: 'var(--brand-warning)', marginBottom: 8 }}><Zap size={24} /></div>
-            <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>Workout Streak</div>
-            <div style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)', fontWeight: 800 }}>{profile?.streak || 0} Days</div>
-          </div>
-
-          <div className="stat-card">
-            <div style={{ color: 'var(--brand-success)', marginBottom: 8 }}><Goal size={24} /></div>
-            <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>Fitness Level</div>
-            <div style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)', fontWeight: 800 }}>{settings.workoutDifficulty}</div>
-          </div>
-
-          <div className="stat-card">
-            <div style={{ color: 'var(--brand-info)', marginBottom: 8 }}><Activity size={24} /></div>
-            <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>AI Personalization</div>
-            <div style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)', fontWeight: 800 }}>{settings.aiStrength}%</div>
-            <div style={{ width: '100%', height: 4, background: 'rgba(255,255,255,0.1)', borderRadius: 2, marginTop: 8 }}>
-              <div style={{ width: `${settings.aiStrength}%`, height: '100%', background: 'var(--gradient-info)', borderRadius: 2 }} />
-            </div>
-          </div>
-        </div>
       </div>
 
-      {/* Account Settings */}
-      <section className="settings-section">
-        <h2 className="settings-section-title"><User size={24} color="var(--brand-primary)" /> Account Settings</h2>
-        <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Full Name</span>
-            </div>
-            <input 
-              className="settings-input" 
-              value={settings.name} 
-              onChange={e => updateSetting('name', e.target.value)} 
-            />
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Email Address</span>
-            </div>
-            <input 
-              className="settings-input" 
-              type="email"
-              value={settings.email} 
-              onChange={e => updateSetting('email', e.target.value)} 
-            />
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Password</span>
-              <span className="settings-row-desc">Last changed 3 months ago</span>
-            </div>
-            <button className="btn btn-secondary">Change Password</button>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Subscription</span>
-              <span className="settings-row-desc">FitForge Pro (Billed Annually)</span>
-            </div>
-            <button className="btn" style={{ background: 'var(--gradient-primary)', color: 'white', border: 'none' }}>Manage Subscription</button>
-          </div>
+      {statusNotice && (
+        <div style={{ padding: '10px 14px', borderRadius: 'var(--radius-md)', background: 'var(--bg-secondary)', border: '1px solid var(--border-secondary)', fontSize: 13, color: 'var(--text-primary)', marginBottom: 8 }}>
+          {statusNotice}
         </div>
-      </section>
+      )}
 
-      {/* AI Personalization */}
-      <section className="settings-section">
-        <h2 className="settings-section-title"><Zap size={24} color="var(--brand-warning)" /> AI Personalization Settings</h2>
-        <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">AI Coach Personality</span>
-              <span className="settings-row-desc">How your coach communicates with you</span>
-            </div>
-            <select className="settings-input settings-select" value={settings.aiPersonality} onChange={e => updateSetting('aiPersonality', e.target.value)}>
-              <option>Friendly</option>
-              <option>Motivational</option>
-              <option>Strict</option>
-              <option>Professional</option>
-            </select>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Workout Difficulty</span>
-            </div>
-            <select className="settings-input settings-select" value={settings.workoutDifficulty} onChange={e => updateSetting('workoutDifficulty', e.target.value)}>
-              <option>Beginner</option>
-              <option>Intermediate</option>
-              <option>Advanced</option>
-              <option>Elite</option>
-            </select>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Preferred Workout Duration</span>
-              <span className="settings-row-desc">{settings.workoutDuration} minutes</span>
-            </div>
-            <div style={{ width: '200px', display: 'flex', alignItems: 'center' }}>
-              <input type="range" className="premium-range" min="15" max="120" step="15" value={settings.workoutDuration} onChange={e => updateSetting('workoutDuration', parseInt(e.target.value))} />
-            </div>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Recovery Sensitivity</span>
-              <span className="settings-row-desc">How aggressively AI adapts to fatigue ({settings.recoverySensitivity}%)</span>
-            </div>
-            <div style={{ width: '200px', display: 'flex', alignItems: 'center' }}>
-              <input type="range" className="premium-range" min="0" max="100" value={settings.recoverySensitivity} onChange={e => updateSetting('recoverySensitivity', parseInt(e.target.value))} />
-            </div>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">AI Recommendation Strength</span>
-              <span className="settings-row-desc">Balance between AI suggestions and your plan ({settings.aiStrength}%)</span>
-            </div>
-            <div style={{ width: '200px', display: 'flex', alignItems: 'center' }}>
-              <input type="range" className="premium-range" min="0" max="100" value={settings.aiStrength} onChange={e => updateSetting('aiStrength', parseInt(e.target.value))} />
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* ── Animated Sliding Tabs ── */}
+      <div style={{ marginBottom: 'var(--space-4)' }}>
+        <SlidingTabs
+          tabs={['Account', 'AI & Training', 'App & Theme', 'Data']}
+          activeTab={activeTab}
+          onChange={setActiveTab}
+          layoutId="settings-tab-pill"
+          ariaLabel="Settings sections"
+        />
+      </div>
 
-      {/* Notifications */}
-      <section className="settings-section">
-        <h2 className="settings-section-title"><Bell size={24} color="var(--brand-info)" /> Notification Settings</h2>
-        <div className="settings-card">
-          {[
-            { id: 'notifWorkoutReminders', label: 'Workout Reminders', desc: 'Get notified when it\'s time to train' },
-            { id: 'notifDailyTips', label: 'Daily AI Tips', desc: 'Receive morning insights from your AI Coach' },
-            { id: 'notifNutrition', label: 'Nutrition Reminders', desc: 'Meal and hydration tracking prompts' },
-            { id: 'notifProgress', label: 'Progress Reports', desc: 'Alerts when your AI recalculates your program' },
-            { id: 'notifAchievements', label: 'Achievement Notifications', desc: 'When you hit new PRs or milestones' },
-            { id: 'notifEmail', label: 'Email Notifications', desc: 'Receive major updates via email' },
-            { id: 'notifPush', label: 'Push Notifications', desc: 'Allow direct device notifications' },
-            { id: 'notifWeeklySummary', label: 'Weekly Summary', desc: 'A detailed digest every Sunday' }
-          ].map(notif => (
-            <div className="settings-row" key={notif.id}>
-              <div className="settings-row-info">
-                <span className="settings-row-title">{notif.label}</span>
-                <span className="settings-row-desc">{notif.desc}</span>
-              </div>
-              <CustomSwitch isOn={settings[notif.id]} onToggle={() => updateSetting(notif.id, !settings[notif.id])} />
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Appearance */}
-      <section className="settings-section">
-        <h2 className="settings-section-title"><Palette size={24} color="#8B5CF6" /> Appearance Settings</h2>
-        <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">App Theme</span>
-            </div>
-            <select className="settings-input settings-select" value={settings.theme} onChange={e => updateSetting('theme', e.target.value)}>
-              <option>Light Mode</option>
-              <option>Dark Mode</option>
-              <option>System Theme</option>
-            </select>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Accent Color</span>
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {['#6366F1', '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6'].map(color => (
-                <div 
-                  key={color}
-                  onClick={() => updateSetting('accentColor', color)}
-                  style={{ 
-                    width: 24, height: 24, borderRadius: '50%', background: color, cursor: 'pointer',
-                    border: settings.accentColor === color ? '2px solid var(--text-primary)' : '2px solid transparent',
-                    boxShadow: settings.accentColor === color ? `0 0 10px ${color}` : 'none'
-                  }} 
-                />
-              ))}
-            </div>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Compact Layout</span>
-              <span className="settings-row-desc">Reduce spacing for more data density</span>
-            </div>
-            <CustomSwitch isOn={settings.compactLayout} onToggle={() => updateSetting('compactLayout', !settings.compactLayout)} />
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Reduced Motion</span>
-              <span className="settings-row-desc">Disable UI animations and transitions</span>
-            </div>
-            <CustomSwitch isOn={settings.reducedMotion} onToggle={() => updateSetting('reducedMotion', !settings.reducedMotion)} />
-          </div>
-          <div style={{ padding: 'var(--space-4) var(--space-5)', borderTop: '1px solid var(--border-primary)' }}>
-            <span className="settings-row-title" style={{ fontSize: 14 }}>Live Preview</span>
-            <div className="theme-preview-card" style={{ background: settings.theme === 'Light Mode' ? '#ffffff' : '#121214', border: settings.theme === 'Light Mode' ? '1px solid #e5e7eb' : '1px solid rgba(255,255,255,0.1)' }}>
-              <div className="theme-preview-header" style={{ background: settings.theme === 'Light Mode' ? '#f3f4f6' : 'rgba(255,255,255,0.1)' }} />
-              <div className="theme-preview-body" style={{ gap: settings.compactLayout ? '4px' : '8px' }}>
-                <div className="theme-preview-element" style={{ background: settings.accentColor }} />
-                <div className="theme-preview-element-alt" style={{ background: settings.theme === 'Light Mode' ? '#f9fafb' : 'rgba(255,255,255,0.05)' }} />
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Privacy & Security */}
-      <section className="settings-section">
-        <h2 className="settings-section-title"><Shield size={24} color="var(--brand-success)" /> Privacy & Security</h2>
-        <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                Security Status <CheckCircle size={16} color="var(--brand-success)" />
-              </span>
-              <span className="settings-row-desc" style={{ color: 'var(--brand-success)' }}>Account Secure</span>
-            </div>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Two-Factor Authentication</span>
-              <span className="settings-row-desc">Secure your account with an extra step</span>
-            </div>
-            <CustomSwitch isOn={settings.twoFactorAuth} onToggle={() => updateSetting('twoFactorAuth', !settings.twoFactorAuth)} />
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Active Sessions</span>
-              <span className="settings-row-desc">Manage devices currently logged in</span>
-            </div>
-            <button className="btn btn-secondary"><Monitor size={16} style={{ marginRight: 6 }}/> View Devices</button>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Export Workout History</span>
-              <span className="settings-row-desc">Download your data in CSV format</span>
-            </div>
-            <button className="btn btn-secondary"><Download size={16} style={{ marginRight: 6 }}/> Export Data</button>
-          </div>
-        </div>
-      </section>
-
-      {/* Connected Apps */}
-      <section className="settings-section">
-        <h2 className="settings-section-title"><LinkIcon size={24} color="#00B0B9" /> Connected Apps</h2>
-        <div className="settings-card" style={{ padding: 0, background: 'transparent', border: 'none', boxShadow: 'none' }}>
-          <div className="apps-grid">
-            {Integrations.map(app => (
-              <div key={app.id} className="app-integration-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                  <div className="app-icon-wrapper" style={{ background: `${app.color}20`, color: app.color }}>
-                    <app.icon size={24} />
-                  </div>
-                  <CustomSwitch isOn={settings[app.id]} onToggle={() => updateSetting(app.id, !settings[app.id])} />
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -10 }}
+          transition={{ duration: 0.2 }}
+        >
+          {activeTab === 'Account' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+              {/* ── Profile Card ── */}
+              <div className="card glass-premium" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 'var(--space-4)' }}>
+                <div style={{
+                  width: 52, height: 52, borderRadius: '50%', background: 'var(--gradient-primary)', color: 'var(--brand-on-primary)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 22, flexShrink: 0
+                }}>
+                  {settings.name?.charAt(0) || 'A'}
                 </div>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 16 }}>{app.name}</div>
-                  <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                    {settings[app.id] ? 'Connected • Syncing daily' : 'Not connected'}
-                  </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 16, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{settings.name}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{currentUser?.email || settings.email}</div>
+                  <span className="badge" style={{ background: 'var(--gradient-accent)', color: 'var(--brand-on-primary)', marginTop: 4, display: 'inline-block' }}>Member</span>
                 </div>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
 
-      {/* Fitness Preferences */}
-      <section className="settings-section">
-        <h2 className="settings-section-title"><Activity size={24} color="var(--brand-primary)" /> Fitness Preferences</h2>
-        <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Weight Unit</span>
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className={`btn ${settings.weightUnit === 'Kg' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => updateSetting('weightUnit', 'Kg')}>Kg</button>
-              <button className={`btn ${settings.weightUnit === 'Lbs' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => updateSetting('weightUnit', 'Lbs')}>Lbs</button>
-            </div>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Height Unit</span>
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className={`btn ${settings.heightUnit === 'Cm' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => updateSetting('heightUnit', 'Cm')}>Cm</button>
-              <button className={`btn ${settings.heightUnit === 'Feet' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => updateSetting('heightUnit', 'Feet')}>Feet</button>
-            </div>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Daily Calorie Goal</span>
-            </div>
-            <input className="settings-input" type="number" value={settings.calorieGoal} onChange={e => updateSetting('calorieGoal', e.target.value)} />
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Water Intake Goal (Liters)</span>
-            </div>
-            <input className="settings-input" type="number" step="0.5" value={settings.waterGoal} onChange={e => updateSetting('waterGoal', e.target.value)} />
-          </div>
-        </div>
-      </section>
+              {/* ── Stats Row 2x2 ── */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+                <div className="card glass-premium" style={{ textAlign: 'center', padding: 'var(--space-4)' }}>
+                  <div style={{ color: 'var(--brand-warning)', marginBottom: 6 }}><Zap size={20} /></div>
+                  <div style={{ fontSize: 26, fontWeight: 800, fontFamily: 'var(--font-display)' }}>{profile?.streak || 0}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Day Streak</div>
+                </div>
+                <div className="card glass-premium" style={{ textAlign: 'center', padding: 'var(--space-4)' }}>
+                  <div style={{ color: 'var(--brand-success)', marginBottom: 6 }}><Goal size={20} /></div>
+                  <div style={{ fontSize: 18, fontWeight: 800, fontFamily: 'var(--font-display)' }}>{settings.workoutDifficulty}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Fitness Level</div>
+                </div>
+                <div className="card glass-premium" style={{ textAlign: 'center', padding: 'var(--space-4)' }}>
+                  <div style={{ color: 'var(--brand-info)', marginBottom: 6 }}><Activity size={20} /></div>
+                  <div style={{ fontSize: 26, fontWeight: 800, fontFamily: 'var(--font-display)' }}>{settings.aiStrength}%</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>AI Strength</div>
+                  <div style={{ height: 3, background: 'var(--bg-tertiary)', borderRadius: 2, marginTop: 6 }}>
+                    <div style={{ width: `${settings.aiStrength}%`, height: '100%', background: 'var(--brand-info)', borderRadius: 2 }} />
+                  </div>
+                </div>
+                <div className="card glass-premium" style={{ textAlign: 'center', padding: 'var(--space-4)' }}>
+                  <div style={{ color: 'var(--brand-primary)', marginBottom: 6 }}><Monitor size={20} /></div>
+                  <div style={{ fontSize: 18, fontWeight: 800, fontFamily: 'var(--font-display)' }}>{settings.daysPerWeek}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Days / Week</div>
+                </div>
+              </div>
 
-      {/* Advanced Section */}
-      <section className="settings-section">
-        <h2 className="settings-section-title"><RefreshCw size={24} color="var(--text-secondary)" /> Advanced</h2>
-        <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Clear Cache</span>
-              <span className="settings-row-desc">Frees up storage space on your device</span>
-            </div>
-            <button className="btn btn-secondary">Clear Cache</button>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Reset AI Learning</span>
-              <span className="settings-row-desc">Clears your AI coach's memory of your preferences</span>
-            </div>
-            <button className="btn btn-secondary">Reset AI</button>
-          </div>
-        </div>
-      </section>
+              {/* ── Account Settings ── */}
+              <div>
+                <h2 style={sectionTitle}><User size={20} color="var(--brand-primary)" /> Account</h2>
+                <div style={sectionCard}>
+                  <SettingsRow title="Display Name">
+                    <input
+                      className="input"
+                      value={settings.name}
+                      onChange={e => setDraftOverrides(prev => ({ ...prev, name: e.target.value }))}
+                      onBlur={() => commitDraftField('name', v => String(v || '').trim() || 'Athlete')}
+                      style={{ width: '100%' }}
+                    />
+                  </SettingsRow>
+                  <SettingsRow title="Email Address" desc="Managed by your sign-in provider">
+                    <input className="input" type="email" value={currentUser?.email || settings.email} readOnly disabled style={{ width: '100%', opacity: 0.7 }} />
+                  </SettingsRow>
+                  <SettingsRow title="Password" desc="Send a reset link to your email">
+                    <button type="button" className="btn btn-secondary w-full" onClick={handleChangePassword}>Change Password</button>
+                  </SettingsRow>
+                  <SettingsRow title="Membership" desc="Active FitLife Plan">
+                    <button type="button" className="btn btn-primary w-full" onClick={handleManageSubscription}>Membership Status</button>
+                  </SettingsRow>
+                </div>
+              </div>
 
-      {/* Danger Zone */}
-      <section className="settings-section">
-        <h2 className="settings-section-title" style={{ color: 'var(--brand-danger)' }}><AlertTriangle size={24} /> Danger Zone</h2>
-        <div className="settings-card danger-zone">
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Delete Account</span>
-              <span className="settings-row-desc">Permanently delete your account and all data</span>
+              {/* ── Privacy & Security ── */}
+              <div>
+                <h2 style={sectionTitle}><Shield size={20} color="var(--brand-success)" /> Privacy &amp; Security</h2>
+                <div style={sectionCard}>
+                  <div style={{ padding: 'var(--space-4)', borderBottom: '1px solid var(--border-primary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        Security Status <CheckCircle size={14} color="var(--brand-success)" />
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Protected via Firebase Authentication</div>
+                    </div>
+                    <span className="badge badge-success">Active</span>
+                  </div>
+                  <SwitchRow title="Security Prompts" desc="Require extra confirmation for account actions"
+                    isOn={settings.twoFactorAuth} onToggle={() => updateSetting('twoFactorAuth', !settings.twoFactorAuth)} />
+                  <SettingsRow title="Active Devices" desc="Check current signed-in session">
+                    <button type="button" className="btn btn-secondary w-full" onClick={handleViewDevices}>View Devices</button>
+                  </SettingsRow>
+                </div>
+              </div>
             </div>
-            <button className="btn btn-danger" onClick={() => triggerDangerAction('Delete Account')}>Delete Account</button>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Remove All Workout Data</span>
-              <span className="settings-row-desc">Clear your entire workout history without deleting account</span>
-            </div>
-            <button className="btn btn-danger" onClick={() => triggerDangerAction('Clear Workout Data')}>Clear Data</button>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-title">Factory Reset Profile</span>
-              <span className="settings-row-desc">Reset all settings, goals, and AI context to default</span>
-            </div>
-            <button className="btn btn-danger" onClick={() => triggerDangerAction('Factory Reset')}>Factory Reset</button>
-          </div>
-        </div>
-      </section>
+          )}
 
-      {/* Floating Save Bar */}
-      <AnimatePresence>
-        {hasChanges && (
-          <motion.div
-            className="floating-action-bar"
-            initial={{ y: 100, opacity: 0, x: '-50%' }}
-            animate={{ y: 0, opacity: 1, x: '-50%' }}
-            exit={{ y: 100, opacity: 0, x: '-50%' }}
-            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={{ fontWeight: 600, fontSize: 14 }}>Unsaved changes</span>
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>You have modified your settings.</span>
+          {activeTab === 'AI & Training' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+              <div>
+                <h2 style={sectionTitle}><Zap size={20} color="var(--brand-warning)" /> AI &amp; Personalization</h2>
+                <div style={sectionCard}>
+                  <SettingsRow title="AI Coach Personality" desc="Choose how your AI trainer communicates">
+                    <select className="input select" value={settings.aiPersonality} onChange={e => updateSetting('aiPersonality', e.target.value)} style={{ width: '100%' }}>
+                      <option>Strict</option>
+                      <option>Motivational</option>
+                      <option>Friendly</option>
+                      <option>Science-Based</option>
+                    </select>
+                  </SettingsRow>
+                  <SettingsRow title="Workout Difficulty">
+                    <select className="input select" value={settings.workoutDifficulty} onChange={e => updateSetting('workoutDifficulty', e.target.value)} style={{ width: '100%' }}>
+                      <option>Beginner</option>
+                      <option>Intermediate</option>
+                      <option>Advanced</option>
+                    </select>
+                  </SettingsRow>
+                  <SettingsRow title={`Workout Duration: ${settings.workoutDuration} min`}>
+                    <input type="range" min="15" max="120" step="15" value={settings.workoutDuration} onChange={e => updateSetting('workoutDuration', parseInt(e.target.value, 10))} className="premium-range" style={{ width: '100%' }} />
+                  </SettingsRow>
+                  <SettingsRow title={`Days per Week: ${settings.daysPerWeek} days`}>
+                    <input type="range" min="1" max="7" value={settings.daysPerWeek} onChange={e => updateSetting('daysPerWeek', parseInt(e.target.value, 10))} className="premium-range" style={{ width: '100%' }} />
+                  </SettingsRow>
+                  <SettingsRow title={`Recovery Sensitivity: ${settings.recoverySensitivity}%`} desc="Adjusts rest day frequency">
+                    <input type="range" min="0" max="100" value={settings.recoverySensitivity} onChange={e => updateSetting('recoverySensitivity', parseInt(e.target.value, 10))} className="premium-range" style={{ width: '100%' }} />
+                  </SettingsRow>
+                  <SettingsRow title={`AI Assistance Level: ${settings.aiStrength}%`}>
+                    <input type="range" min="0" max="100" value={settings.aiStrength} onChange={e => updateSetting('aiStrength', parseInt(e.target.value, 10))} className="premium-range" style={{ width: '100%' }} />
+                  </SettingsRow>
+                </div>
+              </div>
+
+              <div>
+                <h2 style={sectionTitle}><Bell size={20} color="var(--brand-info)" /> Notifications</h2>
+                <div style={sectionCard}>
+                  <SwitchRow title="Workout Reminders" desc="Daily reminder at your preferred time"
+                    isOn={settings.notifWorkoutReminders} onToggle={() => updateSetting('notifWorkoutReminders', !settings.notifWorkoutReminders)} />
+                  <SwitchRow title="Daily AI Tips" desc="Personalized nutrition & recovery coaching"
+                    isOn={settings.notifDailyTips} onToggle={() => updateSetting('notifDailyTips', !settings.notifDailyTips)} />
+                  <SwitchRow title="Nutrition Reminders" desc="Meal & water intake nudges"
+                    isOn={settings.notifNutrition} onToggle={() => updateSetting('notifNutrition', !settings.notifNutrition)} />
+                  <SwitchRow title="Achievement Alerts" desc="Celebrate milestones and PRs"
+                    isOn={settings.notifAchievements} onToggle={() => updateSetting('notifAchievements', !settings.notifAchievements)} />
+                  <SwitchRow title="Weekly Summary" desc="Progress report delivered every Sunday"
+                    isOn={settings.notifWeeklySummary} onToggle={() => updateSetting('notifWeeklySummary', !settings.notifWeeklySummary)} />
+                </div>
+              </div>
             </div>
-            <div style={{ display: 'flex', gap: 12, marginLeft: 24 }}>
-              <button 
-                className="btn btn-secondary" 
-                onClick={() => {
-                  // Revert settings
-                  setSettings(prev => ({ ...prev, ...profile, theme: themeMode }));
-                  setHasChanges(false);
-                }}
-                disabled={isSaving}
-              >
-                Cancel
-              </button>
-              <button 
-                className="btn btn-primary" 
-                style={{ background: 'var(--gradient-primary)', border: 'none', color: 'white', minWidth: 120 }}
-                onClick={handleSave}
-                disabled={isSaving}
-              >
-                {isSaving ? <RefreshCw size={16} className="spin" /> : <><Save size={16} /> Save Changes</>}
-              </button>
+          )}
+
+          {activeTab === 'App & Theme' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+              <div>
+                <h2 style={sectionTitle}><Palette size={20} color="var(--brand-primary)" /> Appearance</h2>
+                <div style={sectionCard}>
+                  <SettingsRow title="App Theme">
+                    <select className="input select" value={settings.theme} onChange={e => updateSetting('theme', e.target.value)} style={{ width: '100%' }}>
+                      <option>Dark Mode</option>
+                      <option>Light Mode</option>
+                      <option>System Theme</option>
+                    </select>
+                  </SettingsRow>
+                  <SettingsRow title="Accent Color">
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                      {['#FFFFFF', '#E4E4E7', '#38BDF8', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6'].map(color => (
+                        <button
+                          key={color}
+                          type="button"
+                          aria-label={`Select accent color ${color}`}
+                          onClick={() => {
+                            setDraftOverrides(prev => ({ ...prev, accentColor: color, accentTheme: 'v2' }));
+                            updateProfile({ accentColor: color, accentTheme: 'v2' }).catch(() => {});
+                          }}
+                          style={{
+                            width: 32, height: 32, borderRadius: '50%', background: color, cursor: 'pointer',
+                            border: settings.accentColor === color ? '3px solid var(--text-primary)' : '1px solid var(--border-secondary)',
+                            boxShadow: settings.accentColor === color ? 'var(--shadow-sm)' : 'none',
+                            transition: 'all 0.2s'
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </SettingsRow>
+                  <SwitchRow title="Compact Layout" desc="Reduce spacing for more data density"
+                    isOn={settings.compactLayout} onToggle={() => updateSetting('compactLayout', !settings.compactLayout)} />
+                  <SwitchRow title="Reduced Motion" desc="Disable UI animations"
+                    isOn={settings.reducedMotion} onToggle={() => updateSetting('reducedMotion', !settings.reducedMotion)} />
+                </div>
+              </div>
+
+              <div>
+                <h2 style={sectionTitle}><Activity size={20} color="var(--brand-primary)" /> Preferences</h2>
+                <div style={sectionCard}>
+                  <SettingsRow title="Weight Unit">
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button type="button" className={`btn ${settings.weightUnit === 'Kg' ? 'btn-primary' : 'btn-secondary'}`} style={{ flex: 1 }} onClick={() => updateSetting('weightUnit', 'Kg')}>Kg</button>
+                      <button type="button" className={`btn ${settings.weightUnit === 'Lbs' ? 'btn-primary' : 'btn-secondary'}`} style={{ flex: 1 }} onClick={() => updateSetting('weightUnit', 'Lbs')}>Lbs</button>
+                    </div>
+                  </SettingsRow>
+                  <SettingsRow title="Height Unit">
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button type="button" className={`btn ${settings.heightUnit === 'Cm' ? 'btn-primary' : 'btn-secondary'}`} style={{ flex: 1 }} onClick={() => updateSetting('heightUnit', 'Cm')}>Cm</button>
+                      <button type="button" className={`btn ${settings.heightUnit === 'Ft' ? 'btn-primary' : 'btn-secondary'}`} style={{ flex: 1 }} onClick={() => updateSetting('heightUnit', 'Ft')}>Ft</button>
+                    </div>
+                  </SettingsRow>
+                  <SettingsRow title="Daily Calorie Goal">
+                    <input
+                      className="input"
+                      type="number"
+                      min="800"
+                      max="10000"
+                      value={settings.calorieGoal}
+                      onChange={e => setDraftOverrides(prev => ({ ...prev, calorieGoal: e.target.value }))}
+                      onBlur={() => commitDraftField('calorieGoal', v => Math.max(800, Math.min(10000, Number(v) || 2500)))}
+                      style={{ width: '100%' }}
+                    />
+                  </SettingsRow>
+                  <SettingsRow title="Water Intake Goal (Liters)">
+                    <input
+                      className="input"
+                      type="number"
+                      min="0.5"
+                      max="12"
+                      step="0.5"
+                      value={settings.waterGoal}
+                      onChange={e => setDraftOverrides(prev => ({ ...prev, waterGoal: e.target.value }))}
+                      onBlur={() => commitDraftField('waterGoal', v => Math.max(0.5, Math.min(12, Number(v) || 3)))}
+                      style={{ width: '100%' }}
+                    />
+                  </SettingsRow>
+                </div>
+              </div>
             </div>
-          </motion.div>
-        )}
+          )}
+
+          {activeTab === 'Data' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+              <div>
+                <h2 style={sectionTitle}><LinkIcon size={20} color="#00B0B9" /> Connected Apps</h2>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+                  {Integrations.map(app => (
+                    <div key={app.id} className="card glass-premium" style={{ padding: 'var(--space-4)', display: 'flex', alignItems: 'center', gap: 14 }}>
+                      <div style={{ width: 44, height: 44, borderRadius: 12, background: `${app.color}20`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: app.color, flexShrink: 0 }}>
+                        <app.icon size={22} />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: 15 }}>{app.name}</div>
+                        <div style={{ fontSize: 12, color: settings[app.id] ? 'var(--brand-success)' : 'var(--text-tertiary)' }}>
+                          {settings[app.id] ? 'Preference enabled' : 'Not connected'}
+                        </div>
+                      </div>
+                      <CustomSwitch isOn={settings[app.id]} label={`Toggle ${app.name}`} onToggle={() => updateSetting(app.id, !settings[app.id])} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ marginTop: 'var(--space-4)' }}>
+                <h2 style={sectionTitle}><RefreshCw size={20} color="var(--text-secondary)" /> Data &amp; Advanced</h2>
+                <div style={sectionCard}>
+                  <SettingsRow title="Export Workout History" desc="Download your data in CSV format">
+                    <button type="button" className="btn btn-secondary w-full" onClick={handleExportData}><Download size={14} style={{ marginRight: 6 }} /> Export Data</button>
+                  </SettingsRow>
+                  <SettingsRow title="Clear Cache" desc="Frees up local storage space on your device">
+                    <button type="button" className="btn btn-secondary w-full" onClick={handleClearCache}>Clear Cache</button>
+                  </SettingsRow>
+                  <SettingsRow title="Reset AI Learning" desc="Resets your AI coach personality, difficulty, and strength to defaults">
+                    <button type="button" className="btn btn-secondary w-full" onClick={handleResetAI}>Reset AI</button>
+                  </SettingsRow>
+                </div>
+              </div>
+
+              <div>
+                <h2 style={{ ...sectionTitle, color: 'var(--brand-danger)' }}><AlertTriangle size={20} /> Danger Zone</h2>
+                <div style={{ ...sectionCard, border: '1px solid rgba(239, 68, 68, 0.3)', background: 'rgba(239, 68, 68, 0.02)', marginBottom: 'var(--space-8)' }}>
+                  <SettingsRow title="Delete Account" desc="Permanently delete your account and all data" dangerous>
+                    <button type="button" className="btn w-full" style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--brand-danger)', border: '1px solid rgba(239,68,68,0.25)' }} onClick={() => triggerDangerAction('Delete Account')}>Delete Account</button>
+                  </SettingsRow>
+                  <SettingsRow title="Remove All Workout Data" desc="Clear entire workout history" dangerous>
+                    <button type="button" className="btn w-full" style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--brand-danger)', border: '1px solid rgba(239,68,68,0.25)' }} onClick={() => triggerDangerAction('Clear Workout Data')}>Clear Data</button>
+                  </SettingsRow>
+                  <SettingsRow title="Factory Reset Profile" desc="Reset all settings and workout logs to default" dangerous>
+                    <button type="button" className="btn w-full" style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--brand-danger)', border: '1px solid rgba(239,68,68,0.25)' }} onClick={() => triggerDangerAction('Factory Reset')}>Factory Reset</button>
+                  </SettingsRow>
+                </div>
+              </div>
+            </div>
+          )}
+        </motion.div>
       </AnimatePresence>
 
-      {/* Simple Danger Modal */}
+      {/* ── Danger Modal ── */}
       <AnimatePresence>
         {showDangerModal && (
-          <div style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-4)' }}>
-            <motion.div 
+          <div role="dialog" aria-modal="true" aria-label="Confirm Action" style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', padding: 'var(--space-4)' }}>
+            <motion.div
               style={{ position: 'absolute', inset: 0, background: 'var(--bg-modal)', backdropFilter: 'blur(4px)' }}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowDangerModal(false)}
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              onClick={() => !isDeleting && setShowDangerModal(false)}
             />
-            <motion.div 
+            <motion.div
               className="card glass-premium"
-              style={{ position: 'relative', width: '100%', maxWidth: 400, border: '1px solid rgba(239, 68, 68, 0.3)' }}
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
+              style={{ position: 'relative', width: '100%', maxWidth: 440, border: '1px solid rgba(239,68,68,0.35)', marginBottom: 'calc(80px + max(env(safe-area-inset-bottom), 0px))' }}
+              initial={{ scale: 0.9, opacity: 0, y: 40 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.9, opacity: 0, y: 40 }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, color: 'var(--brand-danger)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, color: 'var(--brand-danger)' }}>
                 <AlertTriangle size={24} />
-                <h3 style={{ fontSize: 20, fontWeight: 700 }}>Confirm Action</h3>
+                <h3 style={{ fontSize: 18, fontWeight: 700 }}>Confirm Action</h3>
               </div>
-              <p style={{ color: 'var(--text-secondary)', marginBottom: 24, lineHeight: 1.5 }}>
-                Are you sure you want to proceed with <strong>{dangerAction}</strong>? This action is permanent and cannot be undone.
-              </p>
-              <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
-                <button className="btn btn-secondary" onClick={() => setShowDangerModal(false)}>Cancel</button>
-                <button className="btn btn-danger" onClick={confirmDangerAction}>Confirm</button>
+
+              {dangerAction === 'Delete Account' ? (
+                <div style={{ color: 'var(--text-secondary)', marginBottom: 20, lineHeight: 1.5, fontSize: 14 }}>
+                  <p style={{ marginBottom: 12 }}>
+                    This action is <strong>permanent and cannot be undone</strong>.
+                  </p>
+                  <p style={{ marginBottom: 8 }}>The following will be completely deleted:</p>
+                  <ul style={{ paddingLeft: 20, marginBottom: 12, listStyleType: 'disc' }}>
+                    <li>User Profile &amp; Preferences</li>
+                    <li>Workout History &amp; Saved Plans</li>
+                    <li>Nutrition Data &amp; Progress Tracking</li>
+                    <li>Analytics &amp; AI Memory (Chat History)</li>
+                    <li>All Firebase Data &amp; Authentication Account</li>
+                  </ul>
+                  <p>Are you absolutely sure you want to delete your account?</p>
+                </div>
+              ) : (
+                <p style={{ color: 'var(--text-secondary)', marginBottom: 20, lineHeight: 1.5, fontSize: 14 }}>
+                  Are you sure you want to proceed with <strong>{dangerAction}</strong>? This action cannot be undone.
+                </p>
+              )}
+
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={() => setShowDangerModal(false)} disabled={isDeleting}>Cancel</button>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  style={{ flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8 }}
+                  onClick={confirmDangerAction}
+                  disabled={isDeleting}
+                >
+                  {isDeleting ? <Loader size={18} style={{ animation: 'spin 1s linear infinite' }} /> : 'Confirm'}
+                </button>
               </div>
             </motion.div>
           </div>
         )}
       </AnimatePresence>
-
     </div>
   );
 }

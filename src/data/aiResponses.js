@@ -61,7 +61,7 @@ const knowledgeBase = {
     },
     {
       keywords: ['calories', 'how many calories', 'calorie', 'surplus', 'deficit'],
-      response: "Calorie guidelines:\n\n🔢 **Determine Your Needs**:\n1. Calculate BMR (Basal Metabolic Rate)\n2. Multiply by activity factor for TDEE\n3. Adjust based on goal:\n\n📊 **Goal Adjustments**:\n• Muscle Gain: TDEE + 200-500 calories (surplus)\n• Fat Loss: TDEE - 300-500 calories (deficit)\n• Strength: TDEE + 100-300 calories\n• Maintenance: TDEE ± 0\n\n⚠️ **Important Rules**:\n• Never go below 1,200 cal (women) or 1,500 cal (men)\n• Lose no more than 0.5-1% bodyweight per week\n• Gain no more than 0.25-0.5% bodyweight per week\n• Track consistently for accurate results\n\nUse the Nutrition section in FitForge to calculate your exact needs!"
+      response: "Calorie guidelines:\n\n🔢 **Determine Your Needs**:\n1. Calculate BMR (Basal Metabolic Rate)\n2. Multiply by activity factor for TDEE\n3. Adjust based on goal:\n\n📊 **Goal Adjustments**:\n• Muscle Gain: TDEE + 200-500 calories (surplus)\n• Fat Loss: TDEE - 300-500 calories (deficit)\n• Strength: TDEE + 100-300 calories\n• Maintenance: TDEE ± 0\n\n⚠️ **Important Rules**:\n• Never go below 1,200 cal (women) or 1,500 cal (men)\n• Lose no more than 0.5-1% bodyweight per week\n• Gain no more than 0.25-0.5% bodyweight per week\n• Track consistently for accurate results\n\nUse the Nutrition section in FitLife to calculate your exact needs!"
     },
     {
       keywords: ['meal prep', 'meal planning', 'what to eat'],
@@ -113,7 +113,7 @@ const knowledgeBase = {
   general: [
     {
       keywords: ['hello', 'hi', 'hey', 'help'],
-      response: "Hey! 💪 I'm your FitForge AI Coach. I can help you with:\n\n🏋️ **Workout Advice** — Sets, reps, splits, progressive overload\n📐 **Form Tips** — Squat, bench, deadlift, and more\n🥗 **Nutrition** — Macros, meal planning, supplements\n🔄 **Recovery** — Sleep, stretching, injury prevention\n🔥 **Motivation** — Building habits, staying consistent\n\nJust ask me anything fitness-related! You can also use the quick suggestions below for common topics."
+      response: "Hey! 💪 I'm your FitLife AI Coach. I can help you with:\n\n🏋️ **Workout Advice** — Sets, reps, splits, progressive overload\n📐 **Form Tips** — Squat, bench, deadlift, and more\n🥗 **Nutrition** — Macros, meal planning, supplements\n🔄 **Recovery** — Sleep, stretching, injury prevention\n🔥 **Motivation** — Building habits, staying consistent\n\nJust ask me anything fitness-related! You can also use the quick suggestions below for common topics."
     }
   ]
 };
